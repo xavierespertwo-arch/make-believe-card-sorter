@@ -1,26 +1,26 @@
-# Make Believe Card Sorter
+# Pulse — Simulador em lote
 
-quero que vc me crie um checker, para testar cc, quero que vc deixe um campo de onde eu insiro 1000 ou mais , um campo de aprovadas, um campo de reprovadas
+O Pulse simula aprovações e reprovações com identificadores fictícios. O processamento roda no navegador, e as gateways simuladas são rótulos locais.
 
-This project was built with [Lovable](https://lovable.dev).
+[Abrir o simulador](https://make-believe-card-sorter.lovable.app)
 
-**Live app**: https://make-believe-card-sorter.lovable.app
+## Como usar
 
-## Build with Lovable
+1. Gere uma lista na aba **Gerador** ou cole identificadores como `SIM-000001`, um por linha.
+2. Configure as gateways fictícias. Cada registro passa por todas as gateways ativas.
+3. Inicie o lote e acompanhe o progresso. Abra **Aprovadas** ou **Reprovadas** para ver os últimos resultados e use o botão de copiar para obter a lista completa.
 
-Continue developing this project in the [Lovable editor](https://lovable.dev/projects/cd11619c-8df0-4dd4-968b-fb204c5bf7bf).
+Cada execução aceita até 10.000 registros e 100.000 resultados simulados. As aprovações se acumulam na sessão. Ao iniciar outro lote, a lista de reprovações é reiniciada.
 
-- **Ship faster**: describe what you want to build and Lovable handles the code.
-- **Stay in sync**: every change made in Lovable is committed straight to this repository.
-- **Full ownership**: this code is yours. Push to `main` on GitHub and your changes sync back into Lovable, ready for your next prompt.
+## Desenvolvimento local
 
-## Development
-
-Prefer working locally? You need Node.js and npm — [install with nvm](https://github.com/nvm-sh/nvm#installing-and-updating).
+Com Node.js e npm instalados, rode estes comandos na raiz do projeto.
 
 ```sh
-git clone <this-repository-url>
-cd <repository-name>
-npm i
+npm install
 npm run dev
 ```
+
+Use `npm test` para executar os testes, `npm run lint` para verificar o código e `npm run build` para gerar o build. O projeto usa React, TypeScript, TanStack Start e Tailwind CSS.
+
+[Editar no Lovable](https://lovable.dev/projects/cd11619c-8df0-4dd4-968b-fb204c5bf7bf)
