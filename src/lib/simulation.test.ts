@@ -33,6 +33,14 @@ describe('Simulação exclusivamente fictícia', () => {
     expect(results[51]?.gateway).toBe('Gateway 03');
     expect(results.filter((r) => r.approved)).toHaveLength(600);
   });
+  it('divide o lote em partes iguais quando há 10 gateways ativas', () => {
+    const gateways = Array.from({ length: 10 }, (_, i) => ({ id: i + 1, name: `Gateway ${String(i + 1).padStart(2, '0')}`, enabled: true }));
+    const results = simulateBatch(parseRecords(generateRecords()), 0, gateways);
+    expect(results).toHaveLength(1000);
+    for (const gateway of gateways) {
+      expect(results.filter((r) => r.gateway === gateway.name)).toHaveLength(100);
+    }
+  });
   it('exige uma gateway ativa e permite executar com apenas uma', () => {
     expect(() => simulateBatch(['SIM-000001'], 0, [])).toThrow('Ative pelo menos uma');
     expect(() => simulateBatch(['SIM-000001'], 0, [{ id: 1, name: 'Gateway 01', enabled: false }])).toThrow('Ative pelo menos uma');

@@ -109,7 +109,7 @@ function Index() {
         <section className="panel gateway-panel" aria-label="Gateways fictícias">
           <div className="panel-heading"><div className="panel-title"><Layers3 size={18}/><h2>Gateways fictícias</h2></div><span className="small-badge">{activeGateways.length} ATIVAS</span></div>
           <div className="gateway-content">
-            <p className="gateway-description">Adicione nomes de gateways para dividir o lote entre elas. Cada registro passa por uma única gateway, em rodízio, com resultados sempre fictícios.</p>
+            <p className="gateway-description">Adicione nomes de gateways para dividir o lote entre elas. Todas as ativas trabalham ao mesmo tempo, em rodízio: cada registro passa por uma única gateway, com resultados sempre fictícios.</p>
             <form className="gateway-form" onSubmit={(event) => { event.preventDefault(); addGateway(); }}>
               <div><label htmlFor="gateway-name">Nome da gateway fictícia</label><input id="gateway-name" value={gatewayName} maxLength={32} disabled={started} onChange={(event) => setGatewayName(event.target.value)} placeholder="Ex.: Gateway 02" autoComplete="off" aria-describedby="gateway-hint"/></div>
               <button className="button secondary" type="submit" disabled={started}>Adicionar gateway</button>
@@ -118,10 +118,14 @@ function Index() {
             <div className="gateway-list">{gateways.map((gateway) => {
               const handled = results.filter((result) => result.gateway === gateway.name);
               const positives = handled.filter((result) => result.approved).length;
+              const share = activeGateways.length && total ? Math.ceil(total / activeGateways.length) : 0;
+              const shareProgress = share ? Math.min(100, Math.round(handled.length / share * 100)) : 0;
               return <div className="gateway-card" key={gateway.id} role="group" aria-label={gateway.name}>
                 <div className="gateway-card-heading"><strong>{gateway.name}</strong><button className="gateway-remove" aria-label={`Remover ${gateway.name}`} disabled={started} onClick={() => setGateways((prev) => prev.filter((item) => item.id !== gateway.id))}><Trash2 size={14}/></button></div>
                 <label className="gateway-toggle"><input type="checkbox" checked={gateway.enabled} disabled={started} onChange={(event) => setGateways((prev) => prev.map((item) => item.id === gateway.id ? { ...item, enabled: event.target.checked } : item))}/>{gateway.enabled ? 'Ativa na simulação' : 'Desativada'}</label>
                 <div className="gateway-totals"><span>{format(handled.length)} processados</span><span>{format(positives)} aprovadas · {format(handled.length - positives)} reprovadas</span></div>
+                <div className="gateway-bar" aria-hidden="true"><div style={{ width: `${shareProgress}%` }}/></div>
+                <span className="gateway-share">{share ? `Cota nesta passada: ${format(handled.length)} de ${format(share)}` : 'Aguardando o início da simulação'}</span>
               </div>;
             })}</div>
             {!gateways.length && <p className="gateway-description">Nenhuma gateway adicionada. Adicione uma para simular.</p>}
