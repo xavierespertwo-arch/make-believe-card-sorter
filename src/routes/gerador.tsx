@@ -25,6 +25,8 @@ function GeneratorPage() {
   const [error, setError] = useState('');
   const [copied, setCopied] = useState(false);
   const preview = formatFixtureCard('SIM-427316');
+  const [previewNumber, previewExpiry] = preview.split(' | ');
+  const matrixExample = `${previewNumber!.slice(0, 12)}${previewExpiry!.replace('/', '')}`;
   const generatedCount = records ? records.split('\n').length : 0;
 
   function generate(event: React.FormEvent) {
@@ -80,9 +82,9 @@ function GeneratorPage() {
             <form className="generator-form" onSubmit={generate}>
               <label htmlFor="matrix-source">Matriz de teste</label>
               <div className="prefix-input-wrap">
-                <input id="matrix-source" value={matrixSource} onChange={(event) => { setMatrixSource(event.target.value); setError(''); }} inputMode="numeric" autoComplete="off" maxLength={19} placeholder="Ex.: 123456" aria-describedby="matrix-hint" required/>
+                <input id="matrix-source" value={matrixSource} onChange={(event) => { setMatrixSource(event.target.value); setError(''); }} inputMode="numeric" autoComplete="off" maxLength={24} placeholder={`123456 ou ${matrixExample}`} aria-describedby="matrix-hint" required/>
               </div>
-              <p id="matrix-hint">Digite seis dígitos ou cole um número fictício do Pulse. O gerador usa os seis primeiros dígitos para escolher o lote.</p>
+              <p id="matrix-hint">Digite seis dígitos ou os 12 primeiros dígitos de um cartão fictício do Pulse seguidos da validade em MMAA. O gerador usa os seis primeiros dígitos como matriz.</p>
               <label htmlFor="generator-count">Quantidade de cartões fictícios</label>
               <div className="select-wrap generator-count"><select id="generator-count" value={count} onChange={(event) => setCount(Number(event.target.value) as 1000 | 5000)}><option value={1000}>1.000 registros aleatórios</option><option value={5000}>5.000 registros aleatórios</option></select></div>
               <div className="generator-preview" aria-live="polite"><span>Prévia do formato</span><code>{preview}</code></div>

@@ -40,11 +40,19 @@ function fixtureNumber(serial: number, previousFormat = false): string {
   return body + invalidCheckDigit;
 }
 
-function fixtureLine(serial: number, number: string): string {
+function fixtureExpiry(serial: number): string {
   const month = String(1 + serial % 12).padStart(2, '0');
   const year = 27 + Math.floor(serial / 12) % 8;
+  return `${month}/${year}`;
+}
+
+function fixtureLine(serial: number, number: string): string {
   const code = encodeDigits((serial * 37 + 259) % 729, 3);
-  return `${number} | ${month}/${year} | ${code}`;
+  return `${number} | ${fixtureExpiry(serial)} | ${code}`;
+}
+
+function decodeDigits(encoded: string): number {
+  return Array.from(encoded).reduce((value, digit) => value * 9 + Number(digit) - 1, 0);
 }
 
 export function formatFixtureCard(id: string): string {
@@ -57,16 +65,31 @@ function readFixtureSerial(number: string): number | undefined {
   const encoded = previous?.[1] ?? FIXTURE_CARD_PATTERN.exec(number)?.[1];
   if (!encoded) return;
 
-  const serial = Array.from(encoded).reduce((value, digit) => value * 9 + Number(digit) - 1, 0);
+  const serial = decodeDigits(encoded);
   if (serial <= 999999 && fixtureNumber(serial, previous !== null) === number) return serial;
 }
 
 export function getMatrixReference(value: string): string {
   const normalized = value.trim().replaceAll(' ', '');
   if (/^\d{6}$/.test(normalized)) return normalized;
-  if (readFixtureSerial(normalized) !== undefined) return normalized.slice(0, 6);
+  const partial = /^((?:9971[1-9]{8}|99[12345689][1-9]{9}))\|?(0[1-9]|1[0-2])\/?(\d{2})$/.exec(normalized);
+  if (partial) {
+    const [, number, month, year] = partial;
+    const fragment = number!;
+    const expiry = `${month}/${year}`;
+    // Os 12 primeiros dígitos incluem quatro dos sete dígitos que codificam o serial.
+    const span = 9 ** 3;
+    const first = decodeDigits(fragment.slice(8)) * span;
+    const end = Math.min(first + span, 1000000);
+    const previousFormat = fragment.startsWith('9971');
+    for (let serial = first; serial < end; serial += 1) {
+      if (fixtureExpiry(serial) === expiry && fixtureNumber(serial, previousFormat).startsWith(fragment)) {
+        return fragment.slice(0, 6);
+      }
+    }
+  }
 
-  throw new Error('Digite seis dígitos de referência ou os 16 dígitos de um cartão fictício do Pulse.');
+  throw new Error('Digite seis dígitos de referência ou os 12 primeiros dígitos de um cartão fictício do Pulse seguidos da validade MMAA.');
 }
 
 export function parseRecords(value: string): string[] {

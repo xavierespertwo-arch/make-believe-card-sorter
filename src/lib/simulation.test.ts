@@ -43,16 +43,19 @@ describe('Simulação exclusivamente fictícia', () => {
     expect(() => generateFromMatrix('1234567')).toThrow('6 dígitos');
   });
 
-  it('usa os seis primeiros dígitos de um número fictício como matriz', () => {
-    const [number] = formatFixtureCard('SIM-427316').split(' | ');
-    const spacedNumber = number!.match(/.{4}/g)!.join(' ');
-    const matrix = getMatrixReference(spacedNumber);
-    expect(matrix).toBe(number!.slice(0, 6));
+  it('usa seis dígitos ou combina 12 dígitos fictícios com a validade MMAA', () => {
+    const [number, expiry] = formatFixtureCard('SIM-427316').split(' | ');
+    const fragment = number!.slice(0, 12);
+    const matrix = fragment.slice(0, 6);
     expect(getMatrixReference('012345')).toBe('012345');
-    expect(generateFromMatrix(matrix)).toBe(generateFromMatrix(getMatrixReference(number!)));
+    expect(getMatrixReference(`${fragment}${expiry!.replace('/', '')}`)).toBe(matrix);
+    expect(getMatrixReference(`${fragment} | ${expiry}`)).toBe(matrix);
+    expect(generateFromMatrix(getMatrixReference(matrix))).toBe(generateFromMatrix(matrix));
     expect(parseRecords(generateFromMatrix(matrix))).toHaveLength(1000);
-    expect(() => getMatrixReference('1234567890123456')).toThrow('cartão fictício');
-    expect(() => getMatrixReference(number!.slice(0, -1) + '3')).toThrow('cartão fictício');
+    expect(getMatrixReference('9971475718320928')).toBe('997147');
+    expect(() => getMatrixReference(`${fragment}0034`)).toThrow('MMAA');
+    expect(() => getMatrixReference(`${fragment}0934`)).toThrow('MMAA');
+    expect(() => getMatrixReference('1234567890121230')).toThrow('cartão fictício');
     expect(() => getMatrixReference('1234567')).toThrow('seis dígitos');
   });
 
