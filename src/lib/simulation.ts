@@ -18,7 +18,7 @@ const MASKED_CARD_PATTERN = /^XXXX XXXX XX(\d{2}) (\d{4}) \| MM\/AA \| \*\*\*$/;
 
 const FIXTURE_CARD_PATTERN = /^99[12345689][1-9]{5}([1-9]{7})[12]$/;
 const PREVIOUS_FIXTURE_CARD_PATTERN = /^9971[1-9]{4}([1-9]{7})[12]$/;
-const MATRIX_RECORD_PATTERN = /^(\d{6})-TESTE-(\d{6}) \| /;
+const MATRIX_RECORD_PATTERN = /^(\d{6})(\d{10}) \| /;
 const LEGACY_CARD_PATTERN = /^(000000000(\d{6}))([01]) \| 12\/30 \| 000$/;
 
 function encodeDigits(value: number, width: number): string {
