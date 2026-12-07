@@ -1,7 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router';
 import { useEffect, useRef, useState } from 'react';
 import { Activity, ArrowDown, ArrowRight, Check, CheckCheck, ChevronDown, CircleCheck, CircleHelp, CircleX, Clipboard, Code2, FileText, FlaskConical, Layers3, ListFilter, Loader2, LockKeyhole, Pause, Play, RotateCcw, ShieldCheck, Sparkles, Trash2, X, Zap } from 'lucide-react';
-import { generateRecords, parseRecords, planRun, simulateBatch, type SimResult, type SimGateway } from '@/lib/simulation';
+import { generateRecords, parseRecords, planRun, simulateBatch, carryResults, type SimResult, type SimGateway, type PanelKey } from '@/lib/simulation';
 
 export const Route = createFileRoute('/')({
   head: () => ({ meta: [
@@ -30,6 +30,9 @@ function Index() {
     setGatewayName(''); setError('');
   }
   const [results, setResults] = useState<SimResult[]>([]);
+  const [open, setOpen] = useState<Record<PanelKey, boolean>>({ approved: false, declined: false });
+  const [reviewed, setReviewed] = useState<Record<PanelKey, boolean>>({ approved: false, declined: false });
+  const [kept, setKept] = useState<Record<PanelKey, SimResult[]>>({ approved: [], declined: [] });
   const [queue, setQueue] = useState<string[]>([]);
   const [running, setRunning] = useState(false);
   const [started, setStarted] = useState(false);
@@ -40,8 +43,10 @@ function Index() {
   const [copied, setCopied] = useState('');
   const [ready, setReady] = useState(false);
   const helpRef = useRef<HTMLDialogElement>(null);
-  const approved = results.filter((r) => r.approved);
-  const declined = results.filter((r) => !r.approved);
+  const runApproved = results.filter((r) => r.approved);
+  const runDeclined = results.filter((r) => !r.approved);
+  const approved = [...kept.approved, ...runApproved];
+  const declined = [...kept.declined, ...runDeclined];
   const total = queue.length;
   const totalTests = total * activeGateways.length;
   const progress = totalTests ? Math.round(results.length / totalTests * 100) : 0;
@@ -74,11 +79,21 @@ function Index() {
     try {
       const records = parseRecords(input);
       planRun(records, gateways);
+      // O que você abriu para ver continua salvo; o que ficou minimizado se apaga neste novo teste.
+      setKept((prev) => carryResults(prev, { approved: runApproved, declined: runDeclined }, reviewed));
+      setReviewed({ approved: false, declined: false });
+      setOpen({ approved: false, declined: false });
       setError(''); setQueue(records); setResults([]); setElapsed(0); setStarted(true); setRunning(true);
     } catch (e) { setError(e instanceof Error ? e.message : 'Confira a lista.'); }
   }
   function reset() {
     setRunning(false); setStarted(false); setQueue([]); setResults([]); setElapsed(0); setError('');
+    setKept({ approved: [], declined: [] }); setReviewed({ approved: false, declined: false }); setOpen({ approved: false, declined: false });
+  }
+  function togglePanel(key: PanelKey) {
+    const next = !open[key];
+    setOpen({ ...open, [key]: next });
+    if (next) setReviewed({ ...reviewed, [key]: true });
   }
   async function copy(items: SimResult[], label: string) {
     try {
@@ -106,8 +121,8 @@ function Index() {
 
         <section className="stats-grid" aria-label="Resumo da simulação">
           <Stat label="Total de registros" value={started ? total : lines} icon={<Layers3 size={19}/>} detail="Registros na sua lista" tone="neutral"/>
-          <Stat label="Aprovadas" value={approved.length} icon={<CircleCheck size={19}/>} detail="Resultados positivos simulados" tone="success"/>
-          <Stat label="Reprovadas" value={declined.length} icon={<CircleX size={19}/>} detail="Resultados negativos simulados" tone="danger"/>
+          <Stat label="Aprovadas" value={approved.length} icon={<CircleCheck size={19}/>} detail={kept.approved.length ? `${format(kept.approved.length)} de testes anteriores` : 'Resultados positivos simulados'} tone="success"/>
+          <Stat label="Reprovadas" value={declined.length} icon={<CircleX size={19}/>} detail={kept.declined.length ? `${format(kept.declined.length)} de testes anteriores` : 'Resultados negativos simulados'} tone="danger"/>
           <Stat label="Na fila" value={started ? Math.max(0, totalTests - results.length) : lines * activeGateways.length} icon={<ListFilter size={19}/>} detail="Testes aguardando" tone="accent"/>
         </section>
 
@@ -154,21 +169,22 @@ function Index() {
 
           <section className="results-workspace" aria-label="Resultados">
             <div className="panel execution-panel"><div className="execution-title"><span className={running ? 'live-indicator running' : 'live-indicator'}><span/></span><strong>{running ? 'Simulação em andamento' : started && progress === 100 ? 'Simulação concluída' : locked ? 'Simulação pausada' : 'Pronto para começar'}</strong><span className="execution-state">{running ? 'EM EXECUÇÃO' : started && progress === 100 ? 'CONCLUÍDO' : locked ? 'PAUSADO' : 'EM ESPERA'}</span></div><div className="progress-label"><span>{format(results.length)} de {format(totalTests)} testes</span><strong>{progress}%</strong></div><div className="progress-track" role="progressbar" aria-label="Progresso da simulação" aria-valuenow={progress} aria-valuemin={0} aria-valuemax={100}><div style={{ width: `${progress}%` }}/></div><div className="execution-bottom"><span><Activity size={12}/> {running ? `${format(speed * 10 * activeGateways.length)} testes/s` : 'Aguardando sua próxima ação'}</span><span>Tempo decorrido <b>{elapsed.toFixed(1)}s</b></span></div></div>
-            <ResultPanel title="Aprovadas" items={approved} positive copied={copied === 'approved'} onCopy={() => copy(approved, 'approved')}/>
-            <ResultPanel title="Reprovadas" items={declined} positive={false} copied={copied === 'declined'} onCopy={() => copy(declined, 'declined')}/>
+            <ResultPanel title="Aprovadas" items={approved} positive open={open.approved} onToggle={() => togglePanel('approved')} keptCount={kept.approved.length} copied={copied === 'approved'} onCopy={() => copy(approved, 'approved')}/>
+            <ResultPanel title="Reprovadas" items={declined} positive={false} open={open.declined} onToggle={() => togglePanel('declined')} keptCount={kept.declined.length} copied={copied === 'declined'} onCopy={() => copy(declined, 'declined')}/>
           </section>
         </div>
         <section className="bottom-note"><div className="bottom-note-icon"><FlaskConical size={22}/></div><div><strong>Feito para experimentar. Pensado para aprender.</strong><p>Os resultados são fictícios e não representam a validade ou aprovação de qualquer cartão real.</p></div><span>SEM CONEXÃO COM BANCOS <ArrowDown size={13}/></span></section>
         <footer><span>© {new Date().getFullYear()} Pulse <span className="footer-separator">/</span> Um espaço seguro para testar.</span><span><span className="status-dot"/> Processamento local <span className="footer-separator">·</span> v1.0</span></footer>
       </main>
-      <dialog ref={helpRef} className="help-dialog" onCancel={() => setHelp(false)} onClick={(e) => { if (e.target === e.currentTarget) setHelp(false); }}><div className="dialog-heading"><div className="panel-title"><FlaskConical size={20}/><h2>Seu primeiro teste, em segundos.</h2></div><button className="button icon-button" onClick={() => setHelp(false)} aria-label="Fechar guia"><X size={18}/></button></div><p>Um laboratório local e inteiramente fictício. Não há conexões com bancos ou serviços de pagamento.</p><ol><li><b>Prepare sua lista.</b> Use “Gerar 1.000 registros de exemplo” ou cole identificadores de SIM-000000 a SIM-999999, um por linha.</li><li><b>Configure suas gateways fictícias.</b> Adicione nomes e ative as gateways. Cada registro será testado em todas elas, uma após outra. Nenhum serviço real é conectado.</li><li><b>Inicie a simulação.</b> Processe até 10.000 registros por lote — até 100.000 testes. Você pode pausar e continuar quando quiser.</li><li><b>Explore os resultados.</b> As listas de aprovadas e reprovadas são separadas automaticamente e podem ser copiadas.</li></ol><div className="dialog-note"><ShieldCheck size={18}/><span>A classificação é fictícia e determinística: cada gateway tem seu próprio turno sobre o mesmo registro, então um mesmo identificador pode ser aprovado em uma e reprovado em outra. Recarregar a página apaga esta sessão.</span></div><button className="button primary" onClick={() => setHelp(false)}>Entendi, vamos testar <ArrowRight size={15}/></button></dialog>
+      <dialog ref={helpRef} className="help-dialog" onCancel={() => setHelp(false)} onClick={(e) => { if (e.target === e.currentTarget) setHelp(false); }}><div className="dialog-heading"><div className="panel-title"><FlaskConical size={20}/><h2>Seu primeiro teste, em segundos.</h2></div><button className="button icon-button" onClick={() => setHelp(false)} aria-label="Fechar guia"><X size={18}/></button></div><p>Um laboratório local e inteiramente fictício. Não há conexões com bancos ou serviços de pagamento.</p><ol><li><b>Prepare sua lista.</b> Use “Gerar 1.000 registros de exemplo” ou cole identificadores de SIM-000000 a SIM-999999, um por linha.</li><li><b>Configure suas gateways fictícias.</b> Adicione nomes e ative as gateways. Cada registro será testado em todas elas, uma após outra. Nenhum serviço real é conectado.</li><li><b>Inicie a simulação.</b> Processe até 10.000 registros por lote — até 100.000 testes. Você pode pausar e continuar quando quiser.</li><li><b>Explore os resultados.</b> As listas de aprovadas e reprovadas ficam minimizadas: clique no título para abrir e ver. O que você não abrir se apaga quando um novo teste começa.</li></ol><div className="dialog-note"><ShieldCheck size={18}/><span>A classificação é fictícia e determinística: cada gateway tem seu próprio turno sobre o mesmo registro, então um mesmo identificador pode ser aprovado em uma e reprovado em outra. Recarregar a página apaga esta sessão.</span></div><button className="button primary" onClick={() => setHelp(false)}>Entendi, vamos testar <ArrowRight size={15}/></button></dialog>
     </div>
   );
 }
 function Stat({ label, value, icon, detail, tone }: { label: string; value: number; icon: React.ReactNode; detail: string; tone: string }) {
   return <div className={`stat-card ${tone}`}><div className="stat-top"><span>{label}</span><span className="stat-icon">{icon}</span></div><strong className="stat-number">{format(value).padStart(2, '0')}</strong><span className="stat-detail">{detail}</span></div>;
 }
-function ResultPanel({ title, items, positive, copied, onCopy }: { title: string; items: SimResult[]; positive: boolean; copied: boolean; onCopy: () => void }) {
+function ResultPanel({ title, items, positive, copied, onCopy, open, onToggle, keptCount }: { title: string; items: SimResult[]; positive: boolean; copied: boolean; onCopy: () => void; open: boolean; onToggle: () => void; keptCount: number }) {
   const Icon = positive ? CheckCheck : X;
-  return <div className={`panel result-panel ${positive ? 'success' : 'danger'}`}><div className="panel-heading"><div className="panel-title"><Icon size={17}/><h2>{title}</h2><span className="result-count">{format(items.length)}</span></div><div className="result-tools"><span>SIMULADO</span><button title={copied ? 'Copiado!' : `Copiar ${title.toLowerCase()}`} aria-label={`Copiar ${title.toLowerCase()}`} disabled={!items.length} onClick={onCopy}>{copied ? <Check size={14}/> : <Clipboard size={14}/>}</button></div></div><div className={`result-body ${items.length ? 'has-results' : ''}`} role="log" aria-label={`Lista de ${title.toLowerCase()}`} tabIndex={0}>{items.length ? <><div className="result-list">{items.slice(-100).map((r, i) => <div className="result-row" key={`${r.id}-${i}`}><span><Icon size={12}/>{r.id}</span><span className="result-detail"><b>{r.gateway}</b>{r.reason}</span></div>)}</div>{items.length > 100 && <div className="result-truncated">Exibindo os últimos 100 resultados. Copie para obter os {format(items.length)}.</div>}</> : <div className="empty-results"><div className="empty-icon"><Icon size={21}/></div><strong>Nenhuma {positive ? 'aprovada' : 'reprovada'} por aqui. Ainda.</strong><p>Os resultados {positive ? 'aprovados' : 'reprovados'} aparecerão aqui durante a simulação.</p></div>}</div><div className="result-footer"><span className="status-dot"/>{items.length ? `${format(items.length)} resultados fictícios · apenas nesta sessão` : 'Aguardando resultados da simulação'}</div></div>;
+  const bodyId = `result-body-${positive ? 'approved' : 'declined'}`;
+  return <div className={`panel result-panel ${positive ? 'success' : 'danger'} ${open ? 'open' : ''}`}><div className="panel-heading"><button className="panel-toggle" type="button" aria-expanded={open} aria-controls={bodyId} onClick={onToggle}><Icon className="panel-icon" size={17}/><span className="panel-title-text">{title}</span><span className="result-count">{format(items.length)}</span><ChevronDown className="panel-chevron" size={14}/></button><div className="result-tools"><span>{open ? 'SIMULADO' : items.length ? 'CLIQUE PARA VER' : 'MINIMIZADO'}</span><button title={copied ? 'Copiado!' : `Copiar ${title.toLowerCase()}`} aria-label={`Copiar ${title.toLowerCase()}`} disabled={!items.length} onClick={onCopy}>{copied ? <Check size={14}/> : <Clipboard size={14}/>}</button></div></div><div id={bodyId} className={`result-body ${items.length ? 'has-results' : ''}`} hidden={!open} role="log" aria-label={`Lista de ${title.toLowerCase()}`} tabIndex={0}>{items.length ? <><div className="result-list">{items.slice(-100).map((r, i) => <div className="result-row" key={`${r.id}-${i}`}><span><Icon size={12}/>{r.id}</span><span className="result-detail"><b>{r.gateway}</b>{r.reason}</span></div>)}</div>{items.length > 100 && <div className="result-truncated">Exibindo os últimos 100 resultados. Copie para obter os {format(items.length)}.</div>}</> : <div className="empty-results"><div className="empty-icon"><Icon size={21}/></div><strong>Nenhuma {positive ? 'aprovada' : 'reprovada'} por aqui. Ainda.</strong><p>Os resultados {positive ? 'aprovados' : 'reprovados'} aparecerão aqui durante a simulação.</p></div>}</div><div className="result-footer" hidden={!open}><span className="status-dot"/>{items.length ? `${format(items.length)} resultados fictícios · apenas nesta sessão${keptCount ? ` · ${format(keptCount)} de testes anteriores` : ''}` : 'Aguardando resultados da simulação'}</div></div>;
 }

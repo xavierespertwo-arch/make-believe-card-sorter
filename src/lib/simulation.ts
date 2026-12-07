@@ -1,5 +1,15 @@
 export type SimResult = { id: string; approved: boolean; reason: string; gateway?: string };
 export type SimGateway = { id: number; name: string; enabled: boolean };
+export type PanelKey = 'approved' | 'declined';
+export type PanelResults = Record<PanelKey, SimResult[]>;
+
+// O que você abriu para ver continua salvo; o que ficou minimizado se apaga quando um novo teste começa.
+export function carryResults(previous: PanelResults, current: PanelResults, reviewed: Record<PanelKey, boolean>): PanelResults {
+  return {
+    approved: reviewed.approved ? [...previous.approved, ...current.approved] : [],
+    declined: reviewed.declined ? [...previous.declined, ...current.declined] : [],
+  };
+}
 
 export const MAX_RECORDS = 10000;
 export const MAX_RESULTS = 100000;

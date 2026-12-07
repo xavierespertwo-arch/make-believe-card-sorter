@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { generateRecords, parseRecords, planRun, simulateRecord, simulateBatch } from './simulation';
+import { carryResults, generateRecords, parseRecords, planRun, simulateRecord, simulateBatch, type SimResult } from './simulation';
 
 describe('Simulação exclusivamente fictícia', () => {
   it('aceita lotes de 1.000 ou mais registros', () => {
@@ -70,5 +70,23 @@ describe('Simulação exclusivamente fictícia', () => {
     expect(() => planRun(Array(10000).fill('SIM-000001'), eleven)).toThrow('o limite é');
     const ten = Array.from({ length: 10 }, (_, i) => ({ id: i + 1, name: `Gateway ${i}`, enabled: true }));
     expect(planRun(Array(1000).fill('SIM-000001'), ten)).toBe(10000);
+  });
+  it('mantém apenas a lista que foi aberta e apaga a que ficou minimizada', () => {
+    const current = { approved: [simulateRecord('SIM-000001')], declined: [simulateRecord('SIM-000003')] };
+    const kept = carryResults({ approved: [], declined: [] }, current, { approved: true, declined: false });
+    expect(kept.approved).toHaveLength(1);
+    expect(kept.declined).toHaveLength(0);
+  });
+  it('acumula as execuções apenas das listas abertas', () => {
+    const first = { approved: [simulateRecord('SIM-000001')], declined: [] as SimResult[] };
+    const second = { approved: [simulateRecord('SIM-000002')], declined: [simulateRecord('SIM-000003')] };
+    const kept = carryResults(first, second, { approved: true, declined: true });
+    expect(kept.approved.map((r) => r.id)).toEqual(['SIM-000001', 'SIM-000002']);
+    expect(kept.declined).toHaveLength(1);
+  });
+  it('esvazia as duas listas quando nenhuma foi aberta', () => {
+    const previous = { approved: [simulateRecord('SIM-000002')], declined: [] as SimResult[] };
+    const current = { approved: [simulateRecord('SIM-000001')], declined: [simulateRecord('SIM-000003')] };
+    expect(carryResults(previous, current, { approved: false, declined: false })).toEqual({ approved: [], declined: [] });
   });
 });
