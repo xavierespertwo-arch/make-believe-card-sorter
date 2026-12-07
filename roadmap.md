@@ -2,3 +2,4 @@
 - [x] Acrescentar gerenciamento de gateways fictícias e distribuição conjunta do lote.
 - [x] Exibir gateway responsável e totais por gateway.
 - [x] Testar distribuição, controles e apresentação no navegador.
+- [x] Testar no navegador o modo em que cada registro passa por todas as gateways.

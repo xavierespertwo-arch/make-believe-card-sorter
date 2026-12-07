@@ -1,7 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router';
 import { useEffect, useRef, useState } from 'react';
 import { Activity, ArrowDown, ArrowRight, Check, CheckCheck, ChevronDown, CircleCheck, CircleHelp, CircleX, Clipboard, Code2, FileText, FlaskConical, Layers3, ListFilter, Loader2, LockKeyhole, Pause, Play, RotateCcw, ShieldCheck, Sparkles, Trash2, X, Zap } from 'lucide-react';
-import { generateRecords, parseRecords, simulateBatch, type SimResult, type SimGateway } from '@/lib/simulation';
+import { generateRecords, parseRecords, planRun, simulateBatch, type SimResult, type SimGateway } from '@/lib/simulation';
 
 export const Route = createFileRoute('/')({
   head: () => ({ meta: [
@@ -43,9 +43,10 @@ function Index() {
   const approved = results.filter((r) => r.approved);
   const declined = results.filter((r) => !r.approved);
   const total = queue.length;
-  const progress = total ? Math.round(results.length / total * 100) : 0;
+  const totalTests = total * activeGateways.length;
+  const progress = totalTests ? Math.round(results.length / totalTests * 100) : 0;
   const lines = input.split(/\r?\n/).filter((line) => line.trim()).length;
-  const locked = started && results.length < total;
+  const locked = started && results.length < totalTests;
 
   useEffect(() => { setReady(true); }, []);
   useEffect(() => {
@@ -54,21 +55,25 @@ function Index() {
   }, [help]);
   useEffect(() => {
     if (!running) return;
+    const activeCount = gateways.filter((gateway) => gateway.enabled).length || 1;
     const timer = window.setInterval(() => {
-      setResults((prev) => [...prev, ...simulateBatch(queue.slice(prev.length, prev.length + speed), prev.length, gateways)]);
+      setResults((prev) => {
+        const done = Math.floor(prev.length / activeCount);
+        return [...prev, ...simulateBatch(queue.slice(done, done + speed), gateways)];
+      });
       setElapsed((prev) => prev + 0.1);
     }, 100);
     return () => window.clearInterval(timer);
   }, [running, queue, speed, gateways]);
   useEffect(() => {
-    if (running && total > 0 && results.length >= total) setRunning(false);
-  }, [results.length, running, total]);
+    if (running && totalTests > 0 && results.length >= totalTests) setRunning(false);
+  }, [results.length, running, totalTests]);
 
   function start() {
     if (locked) { setRunning(true); return; }
     try {
-      if (!activeGateways.length) throw new Error('Ative pelo menos uma gateway fictícia para iniciar.');
       const records = parseRecords(input);
+      planRun(records, gateways);
       setError(''); setQueue(records); setResults([]); setElapsed(0); setStarted(true); setRunning(true);
     } catch (e) { setError(e instanceof Error ? e.message : 'Confira a lista.'); }
   }
@@ -103,13 +108,13 @@ function Index() {
           <Stat label="Total de registros" value={started ? total : lines} icon={<Layers3 size={19}/>} detail="Registros na sua lista" tone="neutral"/>
           <Stat label="Aprovadas" value={approved.length} icon={<CircleCheck size={19}/>} detail="Resultados positivos simulados" tone="success"/>
           <Stat label="Reprovadas" value={declined.length} icon={<CircleX size={19}/>} detail="Resultados negativos simulados" tone="danger"/>
-          <Stat label="Na fila" value={total ? total - results.length : lines} icon={<ListFilter size={19}/>} detail="Aguardando processamento" tone="accent"/>
+          <Stat label="Na fila" value={started ? Math.max(0, totalTests - results.length) : lines * activeGateways.length} icon={<ListFilter size={19}/>} detail="Testes aguardando" tone="accent"/>
         </section>
 
         <section className="panel gateway-panel" aria-label="Gateways fictícias">
           <div className="panel-heading"><div className="panel-title"><Layers3 size={18}/><h2>Gateways fictícias</h2></div><span className="small-badge">{activeGateways.length} ATIVAS</span></div>
           <div className="gateway-content">
-            <p className="gateway-description">Adicione nomes de gateways para dividir o lote entre elas. Todas as ativas trabalham ao mesmo tempo, em rodízio: cada registro passa por uma única gateway, com resultados sempre fictícios.</p>
+            <p className="gateway-description">Cada registro é testado em todas as gateways ativas, uma após outra. Com 10 gateways, 1.000 registros geram 10.000 testes — todos fictícios.</p>
             <form className="gateway-form" onSubmit={(event) => { event.preventDefault(); addGateway(); }}>
               <div><label htmlFor="gateway-name">Nome da gateway fictícia</label><input id="gateway-name" value={gatewayName} maxLength={32} disabled={started} onChange={(event) => setGatewayName(event.target.value)} placeholder="Ex.: Gateway 02" autoComplete="off" aria-describedby="gateway-hint"/></div>
               <button className="button secondary" type="submit" disabled={started}>Adicionar gateway</button>
@@ -118,14 +123,14 @@ function Index() {
             <div className="gateway-list">{gateways.map((gateway) => {
               const handled = results.filter((result) => result.gateway === gateway.name);
               const positives = handled.filter((result) => result.approved).length;
-              const share = activeGateways.length && total ? Math.ceil(total / activeGateways.length) : 0;
+              const share = gateway.enabled ? total : 0;
               const shareProgress = share ? Math.min(100, Math.round(handled.length / share * 100)) : 0;
               return <div className="gateway-card" key={gateway.id} role="group" aria-label={gateway.name}>
                 <div className="gateway-card-heading"><strong>{gateway.name}</strong><button className="gateway-remove" aria-label={`Remover ${gateway.name}`} disabled={started} onClick={() => setGateways((prev) => prev.filter((item) => item.id !== gateway.id))}><Trash2 size={14}/></button></div>
                 <label className="gateway-toggle"><input type="checkbox" checked={gateway.enabled} disabled={started} onChange={(event) => setGateways((prev) => prev.map((item) => item.id === gateway.id ? { ...item, enabled: event.target.checked } : item))}/>{gateway.enabled ? 'Ativa na simulação' : 'Desativada'}</label>
                 <div className="gateway-totals"><span>{format(handled.length)} processados</span><span>{format(positives)} aprovadas · {format(handled.length - positives)} reprovadas</span></div>
                 <div className="gateway-bar" aria-hidden="true"><div style={{ width: `${shareProgress}%` }}/></div>
-                <span className="gateway-share">{share ? `Cota nesta passada: ${format(handled.length)} de ${format(share)}` : 'Aguardando o início da simulação'}</span>
+                <span className="gateway-share">{share ? `Testado em ${format(handled.length)} de ${format(share)} registros` : 'Desativada nesta simulação'}</span>
               </div>;
             })}</div>
             {!gateways.length && <p className="gateway-description">Nenhuma gateway adicionada. Adicione uma para simular.</p>}
@@ -148,7 +153,7 @@ function Index() {
           </section>
 
           <section className="results-workspace" aria-label="Resultados">
-            <div className="panel execution-panel"><div className="execution-title"><span className={running ? 'live-indicator running' : 'live-indicator'}><span/></span><strong>{running ? 'Simulação em andamento' : started && progress === 100 ? 'Simulação concluída' : locked ? 'Simulação pausada' : 'Pronto para começar'}</strong><span className="execution-state">{running ? 'EM EXECUÇÃO' : started && progress === 100 ? 'CONCLUÍDO' : locked ? 'PAUSADO' : 'EM ESPERA'}</span></div><div className="progress-label"><span>{format(results.length)} de {format(total)} processados</span><strong>{progress}%</strong></div><div className="progress-track" role="progressbar" aria-label="Progresso da simulação" aria-valuenow={progress} aria-valuemin={0} aria-valuemax={100}><div style={{ width: `${progress}%` }}/></div><div className="execution-bottom"><span><Activity size={12}/> {running ? `${format(speed * 10)} registros/s` : 'Aguardando sua próxima ação'}</span><span>Tempo decorrido <b>{elapsed.toFixed(1)}s</b></span></div></div>
+            <div className="panel execution-panel"><div className="execution-title"><span className={running ? 'live-indicator running' : 'live-indicator'}><span/></span><strong>{running ? 'Simulação em andamento' : started && progress === 100 ? 'Simulação concluída' : locked ? 'Simulação pausada' : 'Pronto para começar'}</strong><span className="execution-state">{running ? 'EM EXECUÇÃO' : started && progress === 100 ? 'CONCLUÍDO' : locked ? 'PAUSADO' : 'EM ESPERA'}</span></div><div className="progress-label"><span>{format(results.length)} de {format(totalTests)} testes</span><strong>{progress}%</strong></div><div className="progress-track" role="progressbar" aria-label="Progresso da simulação" aria-valuenow={progress} aria-valuemin={0} aria-valuemax={100}><div style={{ width: `${progress}%` }}/></div><div className="execution-bottom"><span><Activity size={12}/> {running ? `${format(speed * 10 * activeGateways.length)} testes/s` : 'Aguardando sua próxima ação'}</span><span>Tempo decorrido <b>{elapsed.toFixed(1)}s</b></span></div></div>
             <ResultPanel title="Aprovadas" items={approved} positive copied={copied === 'approved'} onCopy={() => copy(approved, 'approved')}/>
             <ResultPanel title="Reprovadas" items={declined} positive={false} copied={copied === 'declined'} onCopy={() => copy(declined, 'declined')}/>
           </section>
@@ -156,7 +161,7 @@ function Index() {
         <section className="bottom-note"><div className="bottom-note-icon"><FlaskConical size={22}/></div><div><strong>Feito para experimentar. Pensado para aprender.</strong><p>Os resultados são fictícios e não representam a validade ou aprovação de qualquer cartão real.</p></div><span>SEM CONEXÃO COM BANCOS <ArrowDown size={13}/></span></section>
         <footer><span>© {new Date().getFullYear()} Pulse <span className="footer-separator">/</span> Um espaço seguro para testar.</span><span><span className="status-dot"/> Processamento local <span className="footer-separator">·</span> v1.0</span></footer>
       </main>
-      <dialog ref={helpRef} className="help-dialog" onCancel={() => setHelp(false)} onClick={(e) => { if (e.target === e.currentTarget) setHelp(false); }}><div className="dialog-heading"><div className="panel-title"><FlaskConical size={20}/><h2>Seu primeiro teste, em segundos.</h2></div><button className="button icon-button" onClick={() => setHelp(false)} aria-label="Fechar guia"><X size={18}/></button></div><p>Um laboratório local e inteiramente fictício. Não há conexões com bancos ou serviços de pagamento.</p><ol><li><b>Prepare sua lista.</b> Use “Gerar 1.000 registros de exemplo” ou cole identificadores de SIM-000000 a SIM-999999, um por linha.</li><li><b>Configure suas gateways fictícias.</b> Adicione nomes e ative as gateways que dividirão o lote em rodízio. Nenhum serviço real é conectado.</li><li><b>Inicie a simulação.</b> Processe até 10.000 registros por lote. Você pode pausar e continuar quando quiser.</li><li><b>Explore os resultados.</b> As listas de aprovadas e reprovadas são separadas automaticamente e podem ser copiadas.</li></ol><div className="dialog-note"><ShieldCheck size={18}/><span>A classificação é fictícia e determinística: finais de 0 a 2 e de 5 a 7 são aprovados; os demais são reprovados. Recarregar a página apaga esta sessão.</span></div><button className="button primary" onClick={() => setHelp(false)}>Entendi, vamos testar <ArrowRight size={15}/></button></dialog>
+      <dialog ref={helpRef} className="help-dialog" onCancel={() => setHelp(false)} onClick={(e) => { if (e.target === e.currentTarget) setHelp(false); }}><div className="dialog-heading"><div className="panel-title"><FlaskConical size={20}/><h2>Seu primeiro teste, em segundos.</h2></div><button className="button icon-button" onClick={() => setHelp(false)} aria-label="Fechar guia"><X size={18}/></button></div><p>Um laboratório local e inteiramente fictício. Não há conexões com bancos ou serviços de pagamento.</p><ol><li><b>Prepare sua lista.</b> Use “Gerar 1.000 registros de exemplo” ou cole identificadores de SIM-000000 a SIM-999999, um por linha.</li><li><b>Configure suas gateways fictícias.</b> Adicione nomes e ative as gateways. Cada registro será testado em todas elas, uma após outra. Nenhum serviço real é conectado.</li><li><b>Inicie a simulação.</b> Processe até 10.000 registros por lote — até 100.000 testes. Você pode pausar e continuar quando quiser.</li><li><b>Explore os resultados.</b> As listas de aprovadas e reprovadas são separadas automaticamente e podem ser copiadas.</li></ol><div className="dialog-note"><ShieldCheck size={18}/><span>A classificação é fictícia e determinística: cada gateway tem seu próprio turno sobre o mesmo registro, então um mesmo identificador pode ser aprovado em uma e reprovado em outra. Recarregar a página apaga esta sessão.</span></div><button className="button primary" onClick={() => setHelp(false)}>Entendi, vamos testar <ArrowRight size={15}/></button></dialog>
     </div>
   );
 }

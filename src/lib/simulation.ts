@@ -1,15 +1,9 @@
 export type SimResult = { id: string; approved: boolean; reason: string; gateway?: string };
 export type SimGateway = { id: number; name: string; enabled: boolean };
 
-export function simulateBatch(records: string[], offset: number, gateways: SimGateway[]): SimResult[] {
-  const active = gateways.filter((gateway) => gateway.enabled);
-  if (!active.length) throw new Error('Ative pelo menos uma gateway fictícia para iniciar.');
-  return records.map((id, index) => {
-    const gateway = active[(offset + index) % active.length];
-    return { ...simulateRecord(id), gateway: gateway!.name };
-  });
-}
 export const MAX_RECORDS = 10000;
+export const MAX_RESULTS = 100000;
+
 export function parseRecords(value: string): string[] {
   const lines = value.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
   if (!lines.length) throw new Error('Insira registros fictícios ou gere uma lista de exemplo.');
@@ -19,11 +13,39 @@ export function parseRecords(value: string): string[] {
   }
   return lines;
 }
+
 export function generateRecords(count = 1000): string {
   return Array.from({ length: Math.min(MAX_RECORDS, Math.max(1, count)) }, (_, i) => `SIM-${String(i + 1).padStart(6, '0')}`).join('\n');
 }
-export function simulateRecord(id: string): SimResult {
-  const number = Number(id.slice(4));
+
+export function activeGateways(gateways: SimGateway[]): SimGateway[] {
+  const active = gateways.filter((gateway) => gateway.enabled);
+  if (!active.length) throw new Error('Ative pelo menos uma gateway fictícia para iniciar.');
+  return active;
+}
+
+export function planRun(records: string[], gateways: SimGateway[]): number {
+  const active = activeGateways(gateways);
+  const expected = records.length * active.length;
+  if (expected > MAX_RESULTS) throw new Error(`Isso daria ${expected.toLocaleString('pt-BR')} testes. Use menos registros ou menos gateways: o limite é ${MAX_RESULTS.toLocaleString('pt-BR')}.`);
+  return expected;
+}
+
+// Cada registro passa por todas as gateways ativas, uma após outra, na ordem da lista.
+export function simulateBatch(records: string[], gateways: SimGateway[]): SimResult[] {
+  const active = activeGateways(gateways);
+  const results: SimResult[] = [];
+  for (const id of records) {
+    active.forEach((gateway, index) => {
+      results.push({ ...simulateRecord(id, index), gateway: gateway.name });
+    });
+  }
+  return results;
+}
+
+// O turno da gateway desloca o mesmo identificador, então cada uma dá seu próprio veredicto fictício.
+export function simulateRecord(id: string, gatewayIndex = 0): SimResult {
+  const number = Number(id.slice(4)) + gatewayIndex;
   const approved = number % 5 < 3;
   return { id, approved, reason: approved ? 'Aprovação simulada' : number % 5 === 3 ? 'Recusa simulada' : 'Falha de teste simulada' };
 }
