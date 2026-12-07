@@ -16,7 +16,8 @@ export const MAX_RESULTS = 100000;
 
 const MASKED_CARD_PATTERN = /^XXXX XXXX XX(\d{2}) (\d{4}) \| MM\/AA \| \*\*\*$/;
 
-const FIXTURE_CARD_PATTERN = /^9971[1-9]{4}([1-9]{7})[12]$/;
+const FIXTURE_CARD_PATTERN = /^99[12345689][1-9]{5}([1-9]{7})[12]$/;
+const PREVIOUS_FIXTURE_CARD_PATTERN = /^9971[1-9]{4}([1-9]{7})[12]$/;
 const LEGACY_CARD_PATTERN = /^(000000000(\d{6}))([01]) \| 12\/30 \| 000$/;
 
 function encodeDigits(value: number, width: number): string {
@@ -30,36 +31,42 @@ function luhnBodySum(body: string): number {
   }, 0);
 }
 
-export function formatFixtureCard(id: string): string {
-  const serial = Number(id.slice(4));
-  const variation = encodeDigits((serial * 7919 + 1793) % 6561, 4);
-  const body = `9971${variation}${encodeDigits(serial, 7)}`;
+function fixtureNumber(serial: number, previousFormat = false): string {
+  const prefix = previousFormat
+    ? `9971${encodeDigits((serial * 7919 + 1793) % 6561, 4)}`
+    : `99${'12345689'[serial % 8]}${encodeDigits((serial * 7919 + 1793) % 59049, 5)}`;
+  const body = prefix + encodeDigits(serial, 7);
   const invalidCheckDigit = (luhnBodySum(body) + 1) % 10 === 0 ? 2 : 1;
+  return body + invalidCheckDigit;
+}
+
+function fixtureLine(serial: number, number: string): string {
   const month = String(1 + serial % 12).padStart(2, '0');
   const year = 27 + Math.floor(serial / 12) % 8;
   const code = encodeDigits((serial * 37 + 259) % 729, 3);
-  return `${body}${invalidCheckDigit} | ${month}/${year} | ${code}`;
+  return `${number} | ${month}/${year} | ${code}`;
 }
 
-function fixtureIdFromNumber(number: string): string | undefined {
-  const encoded = FIXTURE_CARD_PATTERN.exec(number)?.[1];
+export function formatFixtureCard(id: string): string {
+  const serial = Number(id.slice(4));
+  return fixtureLine(serial, fixtureNumber(serial));
+}
+
+function readFixtureSerial(number: string): number | undefined {
+  const previous = PREVIOUS_FIXTURE_CARD_PATTERN.exec(number);
+  const encoded = previous?.[1] ?? FIXTURE_CARD_PATTERN.exec(number)?.[1];
   if (!encoded) return;
 
   const serial = Array.from(encoded).reduce((value, digit) => value * 9 + Number(digit) - 1, 0);
-  if (serial > 999999) return;
-
-  return `SIM-${String(serial).padStart(6, '0')}`;
+  if (serial <= 999999 && fixtureNumber(serial, previous !== null) === number) return serial;
 }
 
-export function getFixtureMatrixReference(number: string, expiry: string): string {
-  const normalized = number.trim().replaceAll(' ', '');
-  const id = fixtureIdFromNumber(normalized);
-  if (id) {
-    const [expectedNumber, expectedExpiry] = formatFixtureCard(id).split(' | ');
-    if (normalized === expectedNumber && expiry.trim() === expectedExpiry) return id.slice(4);
-  }
+export function getMatrixReference(value: string): string {
+  const normalized = value.trim().replaceAll(' ', '');
+  if (/^\d{6}$/.test(normalized)) return normalized;
+  if (readFixtureSerial(normalized) !== undefined) return normalized.slice(0, 6);
 
-  throw new Error('Use o número e a validade de um cartão fictício gerado pelo Pulse.');
+  throw new Error('Digite seis dígitos de referência ou os 16 dígitos de um cartão fictício do Pulse.');
 }
 
 export function parseRecords(value: string): string[] {
@@ -69,8 +76,11 @@ export function parseRecords(value: string): string[] {
   return lines.map((line) => {
     if (/^SIM-\d{6}$/.test(line)) return line;
 
-    const fixtureId = fixtureIdFromNumber(line.split(' | ', 1)[0] ?? '');
-    if (fixtureId && formatFixtureCard(fixtureId) === line) return fixtureId;
+    const number = line.split(' | ', 1)[0] ?? '';
+    const serial = readFixtureSerial(number);
+    if (serial !== undefined && fixtureLine(serial, number) === line) {
+      return `SIM-${String(serial).padStart(6, '0')}`;
+    }
 
     const legacy = LEGACY_CARD_PATTERN.exec(line);
     if (legacy) {

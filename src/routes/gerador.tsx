@@ -1,7 +1,7 @@
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router';
 import { useState } from 'react';
 import { Activity, ArrowLeft, ArrowRight, Check, Clipboard, FlaskConical, Hash, Layers3, ListOrdered, LockKeyhole, ShieldCheck, WandSparkles } from 'lucide-react';
-import { formatFixtureCard, generateFromMatrix, getFixtureMatrixReference } from '@/lib/simulation';
+import { formatFixtureCard, generateFromMatrix, getMatrixReference } from '@/lib/simulation';
 import { stageGeneratedRecords } from '@/lib/generator-store';
 
 export const Route = createFileRoute('/gerador')({
@@ -18,10 +18,8 @@ export const Route = createFileRoute('/gerador')({
 
 function GeneratorPage() {
   const navigate = useNavigate();
-  const [mode, setMode] = useState<'reference' | 'fixture'>('reference');
-  const [reference, setReference] = useState('');
-  const [fixtureNumber, setFixtureNumber] = useState('');
-  const [fixtureExpiry, setFixtureExpiry] = useState('');
+  const [matrixSource, setMatrixSource] = useState('');
+  const [generatedReference, setGeneratedReference] = useState('');
   const [count, setCount] = useState<1000 | 5000>(1000);
   const [records, setRecords] = useState('');
   const [error, setError] = useState('');
@@ -32,12 +30,14 @@ function GeneratorPage() {
   function generate(event: React.FormEvent) {
     event.preventDefault();
     try {
-      const matrix = mode === 'reference' ? reference : getFixtureMatrixReference(fixtureNumber, fixtureExpiry);
+      const matrix = getMatrixReference(matrixSource);
       setRecords(generateFromMatrix(matrix, count));
+      setGeneratedReference(matrix);
       setError('');
       setCopied(false);
     } catch (cause) {
       setRecords('');
+      setGeneratedReference('');
       setError(cause instanceof Error ? cause.message : 'Confira a referência da matriz.');
     }
   }
@@ -78,32 +78,11 @@ function GeneratorPage() {
           <section className="panel generator-config" aria-labelledby="generator-title">
             <div className="panel-heading"><div className="panel-title"><Hash size={18}/><h2 id="generator-title">Configurar cartões fictícios</h2></div><span className="small-badge">{count.toLocaleString('pt-BR')} IDS</span></div>
             <form className="generator-form" onSubmit={generate}>
-              <label htmlFor="matrix-mode">Origem da matriz</label>
-              <div className="select-wrap generator-count">
-                <select id="matrix-mode" value={mode} onChange={(event) => {
-                  setMode(event.target.value === 'fixture' ? 'fixture' : 'reference');
-                  setError('');
-                }}>
-                  <option value="reference">Referência de 6 dígitos</option>
-                  <option value="fixture">Cartão fictício do Pulse</option>
-                </select>
+              <label htmlFor="matrix-source">Matriz de teste</label>
+              <div className="prefix-input-wrap">
+                <input id="matrix-source" value={matrixSource} onChange={(event) => { setMatrixSource(event.target.value); setError(''); }} inputMode="numeric" autoComplete="off" maxLength={19} placeholder="Ex.: 123456" aria-describedby="matrix-hint" required/>
               </div>
-              {mode === 'reference' ? <>
-                <label htmlFor="matrix-reference">Referência de 6 dígitos</label>
-                <div className="prefix-input-wrap">
-                  <input id="matrix-reference" value={reference} onChange={(event) => { setReference(event.target.value); setError(''); }} inputMode="numeric" autoComplete="off" maxLength={6} placeholder="Ex.: 123456" aria-describedby="matrix-hint" required/>
-                </div>
-                <p id="matrix-hint">A referência define a lista. Os números gerados começam com o prefixo fictício 9971.</p>
-              </> : <>
-                <label htmlFor="fixture-number">Número fictício gerado pelo Pulse</label>
-                <div className="prefix-input-wrap">
-                  <input id="fixture-number" value={fixtureNumber} onChange={(event) => { setFixtureNumber(event.target.value); setError(''); }} inputMode="numeric" autoComplete="off" maxLength={19} placeholder={preview.split(' | ')[0]} required/>
-                </div>
-                <label htmlFor="fixture-expiry">Validade</label>
-                <div className="prefix-input-wrap">
-                  <input id="fixture-expiry" value={fixtureExpiry} onChange={(event) => { setFixtureExpiry(event.target.value); setError(''); }} autoComplete="off" maxLength={5} placeholder="MM/AA" required/>
-                </div>
-              </>}
+              <p id="matrix-hint">Digite seis dígitos ou cole um número fictício do Pulse. O gerador usa os seis primeiros dígitos para escolher o lote.</p>
               <label htmlFor="generator-count">Quantidade de cartões fictícios</label>
               <div className="select-wrap generator-count"><select id="generator-count" value={count} onChange={(event) => setCount(Number(event.target.value) as 1000 | 5000)}><option value={1000}>1.000 registros aleatórios</option><option value={5000}>5.000 registros aleatórios</option></select></div>
               <div className="generator-preview" aria-live="polite"><span>Prévia do formato</span><code>{preview}</code></div>
@@ -116,7 +95,7 @@ function GeneratorPage() {
           <section className="panel generator-output" aria-labelledby="output-title">
             <div className="panel-heading"><div className="panel-title"><ListOrdered size={18}/><h2 id="output-title">Registros gerados</h2></div><span className="small-badge">{generatedCount.toLocaleString('pt-BR')} REGISTROS</span></div>
             <div className="generator-output-content">
-              <div className="label-row"><label htmlFor="generated-records">Seu lote fictício</label><span>Um registro por linha</span></div>
+              <div className="label-row"><label htmlFor="generated-records">Seu lote fictício</label><span>{generatedReference ? `Matriz usada: ${generatedReference}` : 'Um registro por linha'}</span></div>
               <textarea id="generated-records" className="generated-textarea" value={records} readOnly spellCheck={false} placeholder={`Número de teste | Validade | Código\n\nExemplo:\n${formatFixtureCard('SIM-427316')}`} aria-live="polite"/>
               <div className="generator-actions"><button className="button secondary" type="button" disabled={!records} onClick={copy}>{copied ? <Check size={15}/> : <Clipboard size={15}/>} {copied ? 'Lista copiada' : 'Copiar lista'}</button><button className="button primary" type="button" disabled={!records} onClick={sendToSimulator}>Usar no simulador <ArrowRight size={15}/></button></div>
             </div>
