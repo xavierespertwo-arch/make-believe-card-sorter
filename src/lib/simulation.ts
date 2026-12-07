@@ -1,5 +1,5 @@
 export type SimResult = { id: string; approved: boolean; reason: string; gateway?: string };
-export type SimGateway = { id: number; name: string; enabled: boolean };
+export type SimGateway = { id: number; name: string };
 export type PanelKey = 'approved' | 'declined';
 export type PanelResults = Record<PanelKey, SimResult[]>;
 
@@ -56,25 +56,19 @@ export function generateFromPrefix(prefix: string, count: 1000 | 5000 = 1000): s
   return sequences.slice(0, count).map((sequence) => `SIM-${normalized}${String(sequence).padStart(sequenceWidth, '0')}`).join('\n');
 }
 
-export function activeGateways(gateways: SimGateway[]): SimGateway[] {
-  const active = gateways.filter((gateway) => gateway.enabled);
-  if (!active.length) throw new Error('Ative pelo menos uma gateway fictícia para iniciar.');
-  return active;
-}
-
 export function planRun(records: string[], gateways: SimGateway[]): number {
-  const active = activeGateways(gateways);
-  const expected = records.length * active.length;
+  if (!gateways.length) throw new Error('Cadastre pelo menos uma gateway fictícia para iniciar.');
+  const expected = records.length * gateways.length;
   if (expected > MAX_RESULTS) throw new Error(`Isso daria ${expected.toLocaleString('pt-BR')} testes. Use menos registros ou menos gateways: o limite é ${MAX_RESULTS.toLocaleString('pt-BR')}.`);
   return expected;
 }
 
-// Cada registro passa por todas as gateways ativas, uma após outra, na ordem da lista.
+// Cada registro passa por todas as gateways cadastradas, uma após outra, na ordem da lista.
 export function simulateBatch(records: string[], gateways: SimGateway[]): SimResult[] {
-  const active = activeGateways(gateways);
+  if (!gateways.length) throw new Error('Cadastre pelo menos uma gateway fictícia para iniciar.');
   const results: SimResult[] = [];
   for (const id of records) {
-    active.forEach((gateway, index) => {
+    gateways.forEach((gateway, index) => {
       results.push({ ...simulateRecord(id, index), gateway: gateway.name });
     });
   }

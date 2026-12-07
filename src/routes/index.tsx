@@ -1,7 +1,7 @@
 import { createFileRoute, Link } from '@tanstack/react-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Activity, ArrowDown, ArrowRight, Check, CheckCheck, ChevronDown, CircleCheck, CircleHelp, CircleX, Clipboard, Code2, FileText, FlaskConical, Layers3, ListFilter, LockKeyhole, Pause, Play, ShieldCheck, Trash2, WandSparkles, X, Zap } from 'lucide-react';
-import { parseRecords, planRun, simulateBatch, carryResults, type SimResult, type SimGateway, type PanelKey } from '@/lib/simulation';
+import { MAX_RESULTS, parseRecords, planRun, simulateBatch, carryResults, type SimResult, type SimGateway, type PanelKey } from '@/lib/simulation';
 import { consumeGeneratedRecords } from '@/lib/generator-store';
 
 export const Route = createFileRoute('/')({
@@ -19,15 +19,14 @@ const format = (n: number) => n.toLocaleString('pt-BR');
 
 function Index() {
   const [input, setInput] = useState('');
-  const [gateways, setGateways] = useState<SimGateway[]>([{ id: 1, name: 'Gateway 01', enabled: true }]);
+  const [gateways, setGateways] = useState<SimGateway[]>([{ id: 1, name: 'Gateway 01' }]);
   const [gatewayName, setGatewayName] = useState('');
   const gatewaySequence = useRef(2);
-  const activeGateways = gateways.filter((gateway) => gateway.enabled);
   function addGateway() {
     const name = gatewayName.trim();
     if (!/^[\p{L}\p{N} _-]{1,32}$/u.test(name)) { setError('Use um nome fictício de até 32 letras, números, espaços, hífens ou sublinhados. Não insira URLs ou chaves.'); return; }
     if (gateways.some((gateway) => gateway.name.toLocaleLowerCase() === name.toLocaleLowerCase())) { setError('Já existe uma gateway com esse nome.'); return; }
-    setGateways((prev) => [...prev, { id: gatewaySequence.current++, name, enabled: true }]);
+    setGateways((prev) => [...prev, { id: gatewaySequence.current++, name }]);
     setGatewayName(''); setError('');
   }
   const [results, setResults] = useState<SimResult[]>([]);
@@ -64,10 +63,11 @@ function Index() {
   const approved = useMemo(() => [...kept.approved, ...runApproved], [kept.approved, runApproved]);
   const declined = [...kept.declined, ...runDeclined];
   const total = queue.length;
-  const totalTests = total * activeGateways.length;
+  const totalTests = total * gateways.length;
   const complete = totalTests > 0 && results.length >= totalTests;
   const progress = totalTests ? Math.floor(results.length / totalTests * 100) : 0;
   const lines = useMemo(() => input.split(/\r?\n/).filter((line) => line.trim()).length, [input]);
+  const plannedTests = lines * gateways.length;
   const locked = started && results.length < totalTests;
 
   useEffect(() => { setReady(true); }, []);
@@ -81,10 +81,9 @@ function Index() {
   }, [help]);
   useEffect(() => {
     if (!running) return;
-    const activeCount = gateways.filter((gateway) => gateway.enabled).length || 1;
     const timer = window.setInterval(() => {
       setResults((prev) => {
-        const done = Math.floor(prev.length / activeCount);
+        const done = Math.floor(prev.length / gateways.length);
         return [...prev, ...simulateBatch(queue.slice(done, done + speed), gateways)];
       });
       setElapsed((prev) => prev + 0.1);
@@ -141,28 +140,28 @@ function Index() {
           <Stat label="Total de registros" value={started ? total : lines} icon={<Layers3 size={19}/>} detail="Registros na sua lista" tone="neutral"/>
           <Stat label="Aprovadas" value={approved.length} icon={<CircleCheck size={19}/>} detail={kept.approved.length ? `${format(kept.approved.length)} de testes anteriores` : 'Resultados positivos simulados'} tone="success"/>
           <Stat label="Reprovadas" value={declined.length} icon={<CircleX size={19}/>} detail="Resultados negativos simulados" tone="danger"/>
-          <Stat label="Na fila" value={started ? Math.max(0, totalTests - results.length) : lines * activeGateways.length} icon={<ListFilter size={19}/>} detail="Testes aguardando" tone="accent"/>
+          <Stat label="Na fila" value={started ? Math.max(0, totalTests - results.length) : plannedTests} icon={<ListFilter size={19}/>} detail="Testes aguardando" tone="accent"/>
         </section>
 
         <section className="panel gateway-panel" aria-label="Gateways fictícias">
-          <div className="panel-heading"><div className="panel-title"><Layers3 size={18}/><h2>Gateways fictícias</h2></div><span className="small-badge">{activeGateways.length} ATIVAS</span></div>
+          <div className="panel-heading"><div className="panel-title"><Layers3 size={18}/><h2>Gateways fictícias</h2></div><span className="small-badge">{gateways.length} CADASTRADAS</span></div>
           <div className="gateway-content">
-            <p className="gateway-description">Cada registro é testado em todas as gateways ativas, uma após outra. Com 10 gateways, 1.000 registros geram 10.000 testes — todos fictícios.</p>
+            <p className="gateway-description">Cada registro é testado em todas as gateways cadastradas, uma após outra. Com 10 gateways, 1.000 registros geram 10.000 testes — todos fictícios.</p>
             <form className="gateway-form" onSubmit={(event) => { event.preventDefault(); addGateway(); }}>
               <div><label htmlFor="gateway-name">Nome da gateway fictícia</label><input id="gateway-name" value={gatewayName} maxLength={32} disabled={started} onChange={(event) => setGatewayName(event.target.value)} placeholder="Ex.: Gateway 02" autoComplete="off" aria-describedby="gateway-hint"/></div>
               <button className="button secondary" type="submit" disabled={started}>Adicionar gateway</button>
             </form>
-            <p className="gateway-hint" id="gateway-hint">Somente nomes de teste. Não adicione URLs, chaves ou credenciais. {started ? 'Use “Limpar tudo” para alterar as gateways.' : 'Ative ou desative as gateways antes de iniciar.'}</p>
+            <p className="gateway-hint" id="gateway-hint">Somente nomes de teste. Não adicione URLs, chaves ou credenciais. {started ? 'Use “Limpar tudo” para alterar as gateways.' : 'Cadastre ou remova gateways antes de iniciar.'}</p>
+            {gateways.length > 0 && <p className="gateway-hint">Próximo lote: {format(lines)} registros × {format(gateways.length)} gateways = <strong>{format(plannedTests)} testes</strong>. Limite de {format(MAX_RESULTS)} por execução.</p>}
             <div className="gateway-list">{gateways.map((gateway) => {
               const { processed, approved: positives } = gatewayTotals.get(gateway.name) ?? { processed: 0, approved: 0 };
-              const share = gateway.enabled ? total : 0;
+              const share = total;
               const shareProgress = share ? Math.min(100, Math.floor(processed / share * 100)) : 0;
               return <div className="gateway-card" key={gateway.id} role="group" aria-label={gateway.name}>
                 <div className="gateway-card-heading"><strong>{gateway.name}</strong><button className="gateway-remove" aria-label={`Remover ${gateway.name}`} disabled={started} onClick={() => setGateways((prev) => prev.filter((item) => item.id !== gateway.id))}><Trash2 size={14}/></button></div>
-                <label className="gateway-toggle"><input type="checkbox" checked={gateway.enabled} disabled={started} onChange={(event) => setGateways((prev) => prev.map((item) => item.id === gateway.id ? { ...item, enabled: event.target.checked } : item))}/>{gateway.enabled ? 'Ativa na simulação' : 'Desativada'}</label>
                 <div className="gateway-totals"><span>{format(processed)} processados</span><span>{format(positives)} aprovadas · {format(processed - positives)} reprovadas</span></div>
                 <div className="gateway-bar" aria-hidden="true"><div style={{ width: `${shareProgress}%` }}/></div>
-                <span className="gateway-share">{share ? `Testado em ${format(processed)} de ${format(share)} registros` : 'Desativada nesta simulação'}</span>
+                <span className="gateway-share">{share ? `Testado em ${format(processed)} de ${format(share)} registros` : 'Aguardando o primeiro lote'}</span>
               </div>;
             })}</div>
             {!gateways.length && <p className="gateway-description">Nenhuma gateway adicionada. Adicione uma para simular.</p>}
@@ -185,7 +184,7 @@ function Index() {
           </section>
 
           <section className="results-workspace" aria-label="Resultados">
-            <div className="panel execution-panel"><div className="execution-title"><span className={running ? 'live-indicator running' : 'live-indicator'}><span/></span><strong>{running ? 'Simulação em andamento' : complete ? 'Simulação concluída' : locked ? 'Simulação pausada' : 'Pronto para começar'}</strong><span className="execution-state">{running ? 'EM EXECUÇÃO' : complete ? 'CONCLUÍDO' : locked ? 'PAUSADO' : 'EM ESPERA'}</span></div><div className="progress-label"><span>{format(results.length)} de {format(totalTests)} testes</span><strong>{progress}%</strong></div><div className="progress-track" role="progressbar" aria-label="Progresso da simulação" aria-valuenow={progress} aria-valuemin={0} aria-valuemax={100}><div style={{ width: `${progress}%` }}/></div><div className="execution-bottom"><span><Activity size={12}/> {running ? `${format(speed * 10 * activeGateways.length)} testes/s` : 'Aguardando sua próxima ação'}</span><span>Tempo decorrido <b>{elapsed.toFixed(1)}s</b></span></div></div>
+            <div className="panel execution-panel"><div className="execution-title"><span className={running ? 'live-indicator running' : 'live-indicator'}><span/></span><strong>{running ? 'Simulação em andamento' : complete ? 'Simulação concluída' : locked ? 'Simulação pausada' : 'Pronto para começar'}</strong><span className="execution-state">{running ? 'EM EXECUÇÃO' : complete ? 'CONCLUÍDO' : locked ? 'PAUSADO' : 'EM ESPERA'}</span></div><div className="progress-label"><span>{format(results.length)} de {format(totalTests)} testes</span><strong>{progress}%</strong></div><div className="progress-track" role="progressbar" aria-label="Progresso da simulação" aria-valuenow={progress} aria-valuemin={0} aria-valuemax={100}><div style={{ width: `${progress}%` }}/></div><div className="execution-bottom"><span><Activity size={12}/> {running ? `${format(speed * 10 * gateways.length)} testes/s` : 'Aguardando sua próxima ação'}</span><span>Tempo decorrido <b>{elapsed.toFixed(1)}s</b></span></div></div>
             <ResultPanel title="Aprovadas" items={approved} positive open={open.approved} onToggle={() => togglePanel('approved')} keptCount={kept.approved.length} copied={copied === 'approved'} onCopy={() => copy(approved, 'approved')}/>
             <ResultPanel title="Reprovadas" items={declined} positive={false} open={open.declined} onToggle={() => togglePanel('declined')} keptCount={kept.declined.length} copied={copied === 'declined'} onCopy={() => copy(declined, 'declined')}/>
           </section>
