@@ -30,7 +30,6 @@ use the editor.
 <!-- LOVABLE:END -->
 
 ## Project rules
-- Keep simulation parsing and deterministic outcomes in `src/lib/simulation.ts`, with colocated tests, so UI controls share one safe fictitious-data contract.
-- Simulation is browser-memory only with no payment endpoints or card validation; only `SIM-` identifiers are accepted to keep the laboratory separate from real financial data.
-- Centralize semantic OKLCH color tokens in `src/styles.css` so the dark workspace remains visually consistent.
-- Run every fictitious record through each enabled gateway in `src/lib/simulation.ts`, so the UI derives its resume cursor from completed results instead of a stored queue offset.
+- Keep the application empty unless the user requests new content; the previous simulator and generator were deliberately removed.
+- Preserve repository metadata and platform configuration when clearing application content, so Git sync is not disconnected.
+- Keep semantic OKLCH colors centralized in `src/styles.css`.
