@@ -1,7 +1,8 @@
-import { createFileRoute } from '@tanstack/react-router';
+import { createFileRoute, Link } from '@tanstack/react-router';
 import { useEffect, useRef, useState } from 'react';
-import { Activity, ArrowDown, ArrowRight, Check, CheckCheck, ChevronDown, CircleCheck, CircleHelp, CircleX, Clipboard, Code2, FileText, FlaskConical, Layers3, ListFilter, Loader2, LockKeyhole, Pause, Play, RotateCcw, ShieldCheck, Sparkles, Trash2, X, Zap } from 'lucide-react';
-import { generateRecords, parseRecords, planRun, simulateBatch, carryResults, type SimResult, type SimGateway, type PanelKey } from '@/lib/simulation';
+import { Activity, ArrowDown, ArrowRight, Check, CheckCheck, ChevronDown, CircleCheck, CircleHelp, CircleX, Clipboard, Code2, FileText, FlaskConical, Layers3, ListFilter, LockKeyhole, Pause, Play, ShieldCheck, Trash2, WandSparkles, X, Zap } from 'lucide-react';
+import { parseRecords, planRun, simulateBatch, carryResults, type SimResult, type SimGateway, type PanelKey } from '@/lib/simulation';
+import { consumeGeneratedRecords } from '@/lib/generator-store';
 
 export const Route = createFileRoute('/')({
   head: () => ({ meta: [
@@ -54,6 +55,10 @@ function Index() {
 
   useEffect(() => { setReady(true); }, []);
   useEffect(() => {
+    const generated = consumeGeneratedRecords();
+    if (generated) setInput(generated);
+  }, []);
+  useEffect(() => {
     if (help) helpRef.current?.showModal();
     else helpRef.current?.close();
   }, [help]);
@@ -101,8 +106,8 @@ function Index() {
   return (
     <div className="app-shell">
       <header className="topbar">
-        <a href="/" className="brand" aria-label="Pulse, início"><span className="brand-mark"><Activity size={23} strokeWidth={2.6}/></span>pulse<span className="brand-divider"/><span className="brand-caption">WORKSPACE</span></a>
-        <nav aria-label="Menu principal"><span className="nav-active"><Layers3 size={15}/> Simulador</span><button onClick={() => setHelp(true)}><CircleHelp size={15}/> Como funciona</button></nav>
+        <Link to="/" className="brand" aria-label="Pulse, início"><span className="brand-mark"><Activity size={23} strokeWidth={2.6}/></span>pulse<span className="brand-divider"/><span className="brand-caption">WORKSPACE</span></Link>
+        <nav aria-label="Menu principal"><Link to="/" className="nav-link" activeProps={{ className: 'nav-active' }} activeOptions={{ exact: true }}><Layers3 size={15}/> Simulador</Link><Link to="/gerador" className="nav-link" activeProps={{ className: 'nav-active' }}><WandSparkles size={15}/> Gerador</Link><button onClick={() => setHelp(true)}><CircleHelp size={15}/> Como funciona</button></nav>
         <span className="sandbox-badge"><span className="status-dot"/> Ambiente de simulação</span>
       </header>
 
@@ -155,7 +160,7 @@ function Index() {
               <div className="editor"><div className="editor-gutter" aria-hidden="true">{Array.from({ length: 12 }, (_, i) => <span key={i}>{String(i + 1).padStart(2, '0')}</span>)}</div><textarea id="records" value={input} disabled={locked} onChange={(e) => { setInput(e.target.value); setError(''); }} spellCheck={false} placeholder={'SIM-000001\nSIM-000002\nSIM-000003\n\nCole seus identificadores fictícios aqui...'} aria-describedby="format-hint"/></div>
               <div className="editor-footer"><span><span className="status-dot"/>{format(lines)} registros</span><span>Até 10.000 por lote</span></div>
               <div className="format-note" id="format-hint"><Code2 size={14}/><span>Formato aceito: <code>SIM-000001</code></span><button title="Entenda o formato" aria-label="Entenda o formato" onClick={() => setHelp(true)}><CircleHelp size={14}/></button></div>
-              <button className="generate-button" disabled={locked} onClick={() => { reset(); setInput(generateRecords()); }}><Sparkles size={16}/> Gerar 1.000 registros de exemplo <ArrowRight size={15}/></button>
+              <Link className="generate-button" to="/gerador" aria-disabled={locked} onClick={(event) => { if (locked) event.preventDefault(); }}><WandSparkles size={16}/> Abrir gerador de registros fictícios <ArrowRight size={15}/></Link>
               <div className="config-row"><span><Zap size={15}/> Velocidade de simulação</span><div className="select-wrap"><select aria-label="Velocidade de simulação" value={speed} onChange={(e) => setSpeed(Number(e.target.value))}><option value={10}>Moderada</option><option value={50}>Rápida</option><option value={200}>Instantânea</option></select><ChevronDown size={12}/></div></div>
               {error && <p className="error-message" role="alert">{error}</p>}
               <div className="input-actions"><button className="button primary" disabled={!ready} onClick={running ? () => setRunning(false) : start}>{running ? <Pause size={15} fill="currentColor"/> : <Play size={15} fill="currentColor"/>}{running ? 'Pausar simulação' : locked ? 'Continuar simulação' : 'Iniciar simulação'}</button><button className="button icon-button" title="Limpar tudo" aria-label="Limpar tudo" onClick={() => { reset(); setInput(''); }}><Trash2 size={17}/></button></div>
@@ -172,7 +177,7 @@ function Index() {
         <section className="bottom-note"><div className="bottom-note-icon"><FlaskConical size={22}/></div><div><strong>Feito para experimentar. Pensado para aprender.</strong><p>Os resultados são fictícios e não representam a validade ou aprovação de qualquer cartão real.</p></div><span>SEM CONEXÃO COM BANCOS <ArrowDown size={13}/></span></section>
         <footer><span>© {new Date().getFullYear()} Pulse <span className="footer-separator">/</span> Um espaço seguro para testar.</span><span><span className="status-dot"/> Processamento local <span className="footer-separator">·</span> v1.0</span></footer>
       </main>
-      <dialog ref={helpRef} className="help-dialog" onCancel={() => setHelp(false)} onClick={(e) => { if (e.target === e.currentTarget) setHelp(false); }}><div className="dialog-heading"><div className="panel-title"><FlaskConical size={20}/><h2>Seu primeiro teste, em segundos.</h2></div><button className="button icon-button" onClick={() => setHelp(false)} aria-label="Fechar guia"><X size={18}/></button></div><p>Um laboratório local e inteiramente fictício. Não há conexões com bancos ou serviços de pagamento.</p><ol><li><b>Prepare sua lista.</b> Use “Gerar 1.000 registros de exemplo” ou cole identificadores de SIM-000000 a SIM-999999, um por linha.</li><li><b>Configure suas gateways fictícias.</b> Adicione nomes e ative as gateways. Cada registro será testado em todas elas, uma após outra. Nenhum serviço real é conectado.</li><li><b>Inicie a simulação.</b> Processe até 10.000 registros por lote — até 100.000 testes. Você pode pausar e continuar quando quiser.</li><li><b>Explore os resultados.</b> As listas ficam minimizadas: clique no título para abrir e ver. As aprovadas se acumulam entre testes; as reprovadas se apagam quando um novo teste começa.</li></ol><div className="dialog-note"><ShieldCheck size={18}/><span>A classificação é fictícia e determinística: cada gateway tem seu próprio turno sobre o mesmo registro, então um mesmo identificador pode ser aprovado em uma e reprovado em outra. Recarregar a página apaga esta sessão.</span></div><button className="button primary" onClick={() => setHelp(false)}>Entendi, vamos testar <ArrowRight size={15}/></button></dialog>
+      <dialog ref={helpRef} className="help-dialog" onCancel={() => setHelp(false)} onClick={(e) => { if (e.target === e.currentTarget) setHelp(false); }}><div className="dialog-heading"><div className="panel-title"><FlaskConical size={20}/><h2>Seu primeiro teste, em segundos.</h2></div><button className="button icon-button" onClick={() => setHelp(false)} aria-label="Fechar guia"><X size={18}/></button></div><p>Um laboratório local e inteiramente fictício. Não há conexões com bancos ou serviços de pagamento.</p><ol><li><b>Prepare sua lista.</b> Abra a aba “Gerador” para criar 1.000 ou 5.000 identificadores aleatórios ou cole registros de SIM-000000 a SIM-999999, um por linha.</li><li><b>Configure suas gateways fictícias.</b> Adicione nomes e ative as gateways. Cada registro será testado em todas elas, uma após outra. Nenhum serviço real é conectado.</li><li><b>Inicie a simulação.</b> Processe até 10.000 registros por lote — até 100.000 testes. Você pode pausar e continuar quando quiser.</li><li><b>Explore os resultados.</b> As listas ficam minimizadas: clique no título para abrir e ver. As aprovadas se acumulam entre testes; as reprovadas se apagam quando um novo teste começa.</li></ol><div className="dialog-note"><ShieldCheck size={18}/><span>A classificação é fictícia e determinística: cada gateway tem seu próprio turno sobre o mesmo registro, então um mesmo identificador pode ser aprovado em uma e reprovado em outra. Recarregar a página apaga esta sessão.</span></div><button className="button primary" onClick={() => setHelp(false)}>Entendi, vamos testar <ArrowRight size={15}/></button></dialog>
     </div>
   );
 }

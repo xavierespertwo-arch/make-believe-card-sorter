@@ -28,6 +28,34 @@ export function generateRecords(count = 1000): string {
   return Array.from({ length: Math.min(MAX_RECORDS, Math.max(1, count)) }, (_, i) => `SIM-${String(i + 1).padStart(6, '0')}`).join('\n');
 }
 
+// O prefixo é apenas um rótulo numérico fictício: nunca representa uma BIN ou um cartão real.
+export function generateFromPrefix(prefix: string, count: 1000 | 5000 = 1000): string {
+  const normalized = prefix.trim();
+  if (!/^\d{1,3}$/.test(normalized)) {
+    throw new Error('Digite um prefixo fictício de 1 a 3 dígitos. Não insira dados de cartões.');
+  }
+  if (count !== 1000 && count !== 5000) throw new Error('Escolha 1.000 ou 5.000 registros fictícios.');
+  const sequenceWidth = 6 - normalized.length;
+  const capacity = 10 ** sequenceWidth;
+  if (count > capacity) throw new Error('Para gerar 5.000 registros únicos, use um prefixo de 1 ou 2 dígitos.');
+
+  // Embaralhamento parcial com semente estável: aleatório para o usuário, reproduzível nos testes.
+  let seed = Array.from(`SIM-${normalized}:${count}`).reduce((hash, char) => Math.imul(hash ^ char.charCodeAt(0), 16777619), 2166136261);
+  const random = () => {
+    seed += 0x6D2B79F5;
+    let value = seed;
+    value = Math.imul(value ^ value >>> 15, value | 1);
+    value ^= value + Math.imul(value ^ value >>> 7, value | 61);
+    return ((value ^ value >>> 14) >>> 0) / 4294967296;
+  };
+  const sequences = Array.from({ length: capacity }, (_, index) => index);
+  for (let index = 0; index < count; index += 1) {
+    const other = index + Math.floor(random() * (capacity - index));
+    [sequences[index], sequences[other]] = [sequences[other]!, sequences[index]!];
+  }
+  return sequences.slice(0, count).map((sequence) => `SIM-${normalized}${String(sequence).padStart(sequenceWidth, '0')}`).join('\n');
+}
+
 export function activeGateways(gateways: SimGateway[]): SimGateway[] {
   const active = gateways.filter((gateway) => gateway.enabled);
   if (!active.length) throw new Error('Ative pelo menos uma gateway fictícia para iniciar.');

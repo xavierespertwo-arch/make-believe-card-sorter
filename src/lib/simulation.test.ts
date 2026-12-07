@@ -1,9 +1,29 @@
 import { describe, expect, it } from 'vitest';
-import { carryResults, generateRecords, parseRecords, planRun, simulateRecord, simulateBatch, type SimResult } from './simulation';
+import { carryResults, generateFromPrefix, generateRecords, parseRecords, planRun, simulateRecord, simulateBatch, type SimResult } from './simulation';
 
 describe('Simulação exclusivamente fictícia', () => {
   it('aceita lotes de 1.000 ou mais registros', () => {
     expect(parseRecords(generateRecords(1500))).toHaveLength(1500);
+  });
+  it('gera exatamente 1.000 identificadores únicos e embaralhados a partir do prefixo fictício', () => {
+    const records = parseRecords(generateFromPrefix('42'));
+    expect(records).toHaveLength(1000);
+    expect(new Set(records).size).toBe(1000);
+    expect(records.every((record) => record.startsWith('SIM-42'))).toBe(true);
+    expect(records).toEqual(parseRecords(generateFromPrefix('42')));
+    expect(records.slice(0, 10)).not.toEqual(Array.from({ length: 10 }, (_, index) => `SIM-42${String(index).padStart(4, '0')}`));
+  });
+  it('gera 5.000 identificadores únicos quando o prefixo tem até 2 dígitos', () => {
+    const records = parseRecords(generateFromPrefix('42', 5000));
+    expect(records).toHaveLength(5000);
+    expect(new Set(records).size).toBe(5000);
+    expect(() => generateFromPrefix('999', 5000)).toThrow('1 ou 2 dígitos');
+  });
+  it('recusa prefixos vazios, longos ou não numéricos', () => {
+    expect(() => generateFromPrefix('')).toThrow('1 a 3 dígitos');
+    expect(() => generateFromPrefix('1234')).toThrow('1 a 3 dígitos');
+    expect(() => generateFromPrefix('453201')).toThrow('1 a 3 dígitos');
+    expect(() => generateFromPrefix('4x')).toThrow('1 a 3 dígitos');
   });
   it('recusa qualquer dado que não seja um identificador fictício', () => {
     expect(() => parseRecords('1234567890123456|12|2030|123')).toThrow('Somente identificadores fictícios');
