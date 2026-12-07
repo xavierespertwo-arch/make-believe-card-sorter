@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { carryResults, formatFixtureCard, generateFromMatrix, generateFromPrefix, getMatrixReference, generateRecords, parseRecords, planRun, simulateRecord, simulateBatch, type SimResult } from './simulation';
+import { carryResults, formatFixtureCard, generateFromMatrix, generateFromPrefix, getMatrixReference, generateRecords, parseRecords, planRun, previewMatrixRecord, simulateRecord, simulateBatch, type SimResult } from './simulation';
 
 describe('Simulação exclusivamente fictícia', () => {
   it('aceita lotes de 1.000 ou mais registros', () => {
@@ -34,9 +34,10 @@ describe('Simulação exclusivamente fictícia', () => {
     const records = parseRecords(batch);
     expect(records).toHaveLength(5000);
     expect(new Set(records).size).toBe(5000);
-    const prefixes = new Set(batch.split('\n').map((line) => line.slice(0, 6)));
-    expect(prefixes.size > 1).toBe(true);
-    expect([...prefixes].some((prefix) => prefix.startsWith('9971'))).toBe(false);
+    const lines = batch.split('\n');
+    expect(lines.every((line) => /^123456-TESTE-\d{6} \| /.test(line))).toBe(true);
+    expect(previewMatrixRecord('123456')).toBe(lines[0]);
+    expect(lines.slice(0, 1000).join('\n')).toBe(generateFromMatrix('123456'));
     expect(generateFromMatrix('123456', 5000)).toBe(batch);
     expect(generateFromMatrix('012345')).not.toEqual(generateFromMatrix('123456'));
     expect(() => generateFromMatrix('12345')).toThrow('6 dígitos');
@@ -52,6 +53,11 @@ describe('Simulação exclusivamente fictícia', () => {
     expect(getMatrixReference(`${fragment} | ${expiry}`)).toBe(matrix);
     expect(generateFromMatrix(getMatrixReference(matrix))).toBe(generateFromMatrix(matrix));
     expect(parseRecords(generateFromMatrix(matrix))).toHaveLength(1000);
+    const [rooted, rootedExpiry] = previewMatrixRecord('453211').split(' | ');
+    const compact = rooted!.replace(/\D/g, '') + rootedExpiry!.replace('/', '');
+    expect(getMatrixReference(compact)).toBe('453211');
+    expect(parseRecords(previewMatrixRecord('453211'))).toEqual([`SIM-${rooted!.slice(-6)}`]);
+    expect(() => parseRecords(previewMatrixRecord('453211').replace(/\d{3}$/, '000'))).toThrow();
     expect(getMatrixReference('9971475718320928')).toBe('997147');
     expect(() => getMatrixReference(`${fragment}0034`)).toThrow('MMAA');
     expect(() => getMatrixReference(`${fragment}0934`)).toThrow('MMAA');

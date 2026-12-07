@@ -1,13 +1,13 @@
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router';
 import { useState } from 'react';
 import { Activity, ArrowLeft, ArrowRight, Check, Clipboard, FlaskConical, Hash, Layers3, ListOrdered, LockKeyhole, ShieldCheck, WandSparkles } from 'lucide-react';
-import { formatFixtureCard, generateFromMatrix, getMatrixReference } from '@/lib/simulation';
+import { generateFromMatrix, getMatrixReference, previewMatrixRecord } from '@/lib/simulation';
 import { stageGeneratedRecords } from '@/lib/generator-store';
 
 export const Route = createFileRoute('/gerador')({
   head: () => ({ meta: [
     { title: 'Pulse — Gerador de registros fictícios' },
-    { name: 'description', content: 'Gere 1.000 ou 5.000 cartões fictícios em formato numérico para usar no simulador.' },
+    { name: 'description', content: 'Gere 1.000 ou 5.000 registros fictícios com a raiz da matriz para usar no simulador.' },
     { property: 'og:title', content: 'Pulse — Gerador de registros fictícios' },
     { property: 'og:description', content: 'Crie lotes de cartões fictícios para simulação local.' },
     { property: 'og:type', content: 'website' },
@@ -24,9 +24,10 @@ function GeneratorPage() {
   const [records, setRecords] = useState('');
   const [error, setError] = useState('');
   const [copied, setCopied] = useState(false);
-  const preview = formatFixtureCard('SIM-427316');
-  const [previewNumber, previewExpiry] = preview.split(' | ');
-  const matrixExample = `${previewNumber!.slice(0, 12)}${previewExpiry!.replace('/', '')}`;
+  const inputRoot = matrixSource.replaceAll(' ', '').slice(0, 6);
+  const preview = previewMatrixRecord(/^\d{6}$/.test(inputRoot) ? inputRoot : '123456');
+  const [previewId, previewExpiry] = preview.split(' | ');
+  const matrixExample = `${previewId!.replace(/\D/g, '')}${previewExpiry!.replace('/', '')}`;
   const generatedCount = records ? records.split('\n').length : 0;
 
   function generate(event: React.FormEvent) {
@@ -74,7 +75,7 @@ function GeneratorPage() {
           <Link to="/" className="button secondary help-button"><ArrowLeft size={15}/> Voltar ao simulador</Link>
         </section>
 
-        <div className="safety-banner"><div className="safety-icon"><ShieldCheck size={21}/></div><div><strong>Cartões fictícios para a simulação.</strong><p>Cada linha tem 16 dígitos, validade no formato MM/AA e código de três dígitos.</p></div><span className="safe-label"><LockKeyhole size={12}/> GERAÇÃO LOCAL</span></div>
+        <div className="safety-banner"><div className="safety-icon"><ShieldCheck size={21}/></div><div><strong>Cartões fictícios para a simulação.</strong><p>Cada linha tem a raiz, um identificador de teste, validade no formato MM/AA e código fictício.</p></div><span className="safe-label"><LockKeyhole size={12}/> GERAÇÃO LOCAL</span></div>
 
         <div className="generator-grid">
           <section className="panel generator-config" aria-labelledby="generator-title">
@@ -84,7 +85,7 @@ function GeneratorPage() {
               <div className="prefix-input-wrap">
                 <input id="matrix-source" value={matrixSource} onChange={(event) => { setMatrixSource(event.target.value); setError(''); }} inputMode="numeric" autoComplete="off" maxLength={24} placeholder={`123456 ou ${matrixExample}`} aria-describedby="matrix-hint" required/>
               </div>
-              <p id="matrix-hint">Digite seis dígitos ou os 12 primeiros dígitos de um cartão fictício do Pulse seguidos da validade em MMAA. O gerador usa os seis primeiros dígitos como matriz.</p>
+              <p id="matrix-hint">Digite a raiz de seis dígitos ou junte os 12 dígitos de um registro do Pulse à validade em MMAA. As linhas geradas começam com a raiz.</p>
               <label htmlFor="generator-count">Quantidade de cartões fictícios</label>
               <div className="select-wrap generator-count"><select id="generator-count" value={count} onChange={(event) => setCount(Number(event.target.value) as 1000 | 5000)}><option value={1000}>1.000 registros aleatórios</option><option value={5000}>5.000 registros aleatórios</option></select></div>
               <div className="generator-preview" aria-live="polite"><span>Prévia do formato</span><code>{preview}</code></div>
@@ -98,7 +99,7 @@ function GeneratorPage() {
             <div className="panel-heading"><div className="panel-title"><ListOrdered size={18}/><h2 id="output-title">Registros gerados</h2></div><span className="small-badge">{generatedCount.toLocaleString('pt-BR')} REGISTROS</span></div>
             <div className="generator-output-content">
               <div className="label-row"><label htmlFor="generated-records">Seu lote fictício</label><span>{generatedReference ? `Matriz usada: ${generatedReference}` : 'Um registro por linha'}</span></div>
-              <textarea id="generated-records" className="generated-textarea" value={records} readOnly spellCheck={false} placeholder={`Número de teste | Validade | Código\n\nExemplo:\n${formatFixtureCard('SIM-427316')}`} aria-live="polite"/>
+              <textarea id="generated-records" className="generated-textarea" value={records} readOnly spellCheck={false} placeholder={`Identificador de teste | Validade | Código\n\nExemplo:\n${preview}`} aria-live="polite"/>
               <div className="generator-actions"><button className="button secondary" type="button" disabled={!records} onClick={copy}>{copied ? <Check size={15}/> : <Clipboard size={15}/>} {copied ? 'Lista copiada' : 'Copiar lista'}</button><button className="button primary" type="button" disabled={!records} onClick={sendToSimulator}>Usar no simulador <ArrowRight size={15}/></button></div>
             </div>
           </section>

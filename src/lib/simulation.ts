@@ -18,6 +18,7 @@ const MASKED_CARD_PATTERN = /^XXXX XXXX XX(\d{2}) (\d{4}) \| MM\/AA \| \*\*\*$/;
 
 const FIXTURE_CARD_PATTERN = /^99[12345689][1-9]{5}([1-9]{7})[12]$/;
 const PREVIOUS_FIXTURE_CARD_PATTERN = /^9971[1-9]{4}([1-9]{7})[12]$/;
+const MATRIX_RECORD_PATTERN = /^(\d{6})-TESTE-(\d{6}) \| /;
 const LEGACY_CARD_PATTERN = /^(000000000(\d{6}))([01]) \| 12\/30 \| 000$/;
 
 function encodeDigits(value: number, width: number): string {
@@ -51,6 +52,18 @@ function fixtureLine(serial: number, number: string): string {
   return `${number} | ${fixtureExpiry(serial)} | ${code}`;
 }
 
+function matrixRecord(reference: string, serial: number): string {
+  return fixtureLine(serial, `${reference}-TESTE-${String(serial).padStart(6, '0')}`);
+}
+
+function sampleMatrixSerials(reference: string, count: number): number[] {
+  return sampleSequences(1000000, count, `matrix:${reference}`);
+}
+
+export function previewMatrixRecord(reference: string): string {
+  return matrixRecord(reference, sampleMatrixSerials(reference, 1)[0]!);
+}
+
 function decodeDigits(encoded: string): number {
   return Array.from(encoded).reduce((value, digit) => value * 9 + Number(digit) - 1, 0);
 }
@@ -72,24 +85,36 @@ function readFixtureSerial(number: string): number | undefined {
 export function getMatrixReference(value: string): string {
   const normalized = value.trim().replaceAll(' ', '');
   if (/^\d{6}$/.test(normalized)) return normalized;
-  const partial = /^((?:9971[1-9]{8}|99[12345689][1-9]{9}))\|?(0[1-9]|1[0-2])\/?(\d{2})$/.exec(normalized);
+  const partial = /^(\d{12})\|?(0[1-9]|1[0-2])\/?(\d{2})$/.exec(normalized);
   if (partial) {
-    const [, number, month, year] = partial;
-    const fragment = number!;
-    const expiry = `${month}/${year}`;
-    // Os 12 primeiros dígitos incluem quatro dos sete dígitos que codificam o serial.
-    const span = 9 ** 3;
-    const first = decodeDigits(fragment.slice(8)) * span;
-    const end = Math.min(first + span, 1000000);
-    const previousFormat = fragment.startsWith('9971');
-    for (let serial = first; serial < end; serial += 1) {
-      if (fixtureExpiry(serial) === expiry && fixtureNumber(serial, previousFormat).startsWith(fragment)) {
-        return fragment.slice(0, 6);
-      }
+    const fragment = partial[1]!;
+    const reference = fragment.slice(0, 6);
+    const expiry = `${partial[2]}/${partial[3]}`;
+    const serial = Number(fragment.slice(6));
+    if (fixtureExpiry(serial) === expiry && sampleMatrixSerials(reference, 5000).includes(serial)) {
+      return reference;
     }
+
+    if (isPreviousMatrixSource(fragment, expiry)) return reference;
   }
 
   throw new Error('Digite seis dígitos de referência ou os 12 primeiros dígitos de um cartão fictício do Pulse seguidos da validade MMAA.');
+}
+
+function isPreviousMatrixSource(fragment: string, expiry: string): boolean {
+  if (!/^(?:9971[1-9]{8}|99[12345689][1-9]{9})$/.test(fragment)) return false;
+
+  // Os 12 primeiros dígitos do formato anterior codificam quatro dos sete dígitos do serial.
+  const span = 9 ** 3;
+  const first = decodeDigits(fragment.slice(8)) * span;
+  const end = Math.min(first + span, 1000000);
+  const previousFormat = fragment.startsWith('9971');
+  for (let serial = first; serial < end; serial += 1) {
+    if (fixtureExpiry(serial) === expiry && fixtureNumber(serial, previousFormat).startsWith(fragment)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 export function parseRecords(value: string): string[] {
@@ -98,6 +123,9 @@ export function parseRecords(value: string): string[] {
   if (lines.length > MAX_RECORDS) throw new Error('Use até 10.000 registros por simulação.');
   return lines.map((line) => {
     if (/^SIM-\d{6}$/.test(line)) return line;
+
+    const rooted = MATRIX_RECORD_PATTERN.exec(line);
+    if (rooted && matrixRecord(rooted[1]!, Number(rooted[2])) === line) return `SIM-${rooted[2]}`;
 
     const number = line.split(' | ', 1)[0] ?? '';
     const serial = readFixtureSerial(number);
@@ -143,8 +171,8 @@ export function generateFromMatrix(reference: string, count: 1000 | 5000 = 1000)
   if (!/^\d{6}$/.test(normalized)) throw new Error('Digite uma referência fictícia de 6 dígitos.');
   if (count !== 1000 && count !== 5000) throw new Error('Escolha 1.000 ou 5.000 registros fictícios.');
 
-  return sampleSequences(1000000, count, `matrix:${normalized}`)
-    .map((sequence) => formatFixtureCard(`SIM-${String(sequence).padStart(6, '0')}`))
+  return sampleMatrixSerials(normalized, count)
+    .map((serial) => matrixRecord(normalized, serial))
     .join('\n');
 }
 
