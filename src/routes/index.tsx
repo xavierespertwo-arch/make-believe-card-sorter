@@ -1,23 +1,131 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute } from '@tanstack/react-router';
+import { useEffect, useRef, useState } from 'react';
+import { Activity, ArrowDown, ArrowRight, Check, CheckCheck, ChevronDown, CircleCheck, CircleHelp, CircleX, Clipboard, Code2, FileText, FlaskConical, Layers3, ListFilter, Loader2, LockKeyhole, Pause, Play, RotateCcw, ShieldCheck, Sparkles, Trash2, X, Zap } from 'lucide-react';
+import { generateRecords, parseRecords, simulateRecord, type SimResult } from '@/lib/simulation';
 
-// The home route ships no og:image, so serve-time hosting can inject the
-// project's social preview (explicit og:image or latest screenshot).
-export const Route = createFileRoute("/")({
+export const Route = createFileRoute('/')({
+  head: () => ({ meta: [
+    { title: 'Pulse — Simulador em lote' },
+    { name: 'description', content: 'Um espaço seguro para simular testes em lote com dados inteiramente fictícios. Sem cartões reais e sem cobranças.' },
+    { property: 'og:title', content: 'Pulse — Simulador em lote' },
+    { property: 'og:description', content: 'Teste fluxos. Explore resultados. Tudo em um ambiente de simulação.' },
+    { property: 'og:type', content: 'website' },
+    { name: 'twitter:card', content: 'summary_large_image' },
+  ] }),
   component: Index,
 });
+const format = (n: number) => n.toLocaleString('pt-BR');
 
-// IMPORTANT: Replace this placeholder. See ./README.md for routing conventions.
 function Index() {
+  const [input, setInput] = useState('');
+  const [results, setResults] = useState<SimResult[]>([]);
+  const [queue, setQueue] = useState<string[]>([]);
+  const [running, setRunning] = useState(false);
+  const [started, setStarted] = useState(false);
+  const [elapsed, setElapsed] = useState(0);
+  const [speed, setSpeed] = useState(50);
+  const [error, setError] = useState('');
+  const [help, setHelp] = useState(false);
+  const [copied, setCopied] = useState('');
+  const [ready, setReady] = useState(false);
+  const helpRef = useRef<HTMLDialogElement>(null);
+  const approved = results.filter((r) => r.approved);
+  const declined = results.filter((r) => !r.approved);
+  const total = queue.length;
+  const progress = total ? Math.round(results.length / total * 100) : 0;
+  const lines = input.split(/\r?\n/).filter((line) => line.trim()).length;
+  const locked = started && results.length < total;
+
+  useEffect(() => { setReady(true); }, []);
+  useEffect(() => {
+    if (help) helpRef.current?.showModal();
+    else helpRef.current?.close();
+  }, [help]);
+  useEffect(() => {
+    if (!running) return;
+    const timer = window.setInterval(() => {
+      setResults((prev) => [...prev, ...queue.slice(prev.length, prev.length + speed).map(simulateRecord)]);
+      setElapsed((prev) => prev + 0.1);
+    }, 100);
+    return () => window.clearInterval(timer);
+  }, [running, queue, speed]);
+  useEffect(() => {
+    if (running && total > 0 && results.length >= total) setRunning(false);
+  }, [results.length, running, total]);
+
+  function start() {
+    if (locked) { setRunning(true); return; }
+    try {
+      const records = parseRecords(input);
+      setError(''); setQueue(records); setResults([]); setElapsed(0); setStarted(true); setRunning(true);
+    } catch (e) { setError(e instanceof Error ? e.message : 'Confira a lista.'); }
+  }
+  function reset() {
+    setRunning(false); setStarted(false); setQueue([]); setResults([]); setElapsed(0); setError('');
+  }
+  async function copy(items: SimResult[], label: string) {
+    try {
+      await navigator.clipboard.writeText(items.map((r) => `${r.id} | ${r.reason}`).join('\n'));
+      setCopied(label); window.setTimeout(() => setCopied(''), 2000);
+    } catch { setError('Não foi possível copiar. Permita o acesso à área de transferência no navegador.'); }
+  }
+
   return (
-    <div
-      className="flex min-h-screen items-center justify-center"
-      style={{ backgroundColor: "#fcfbf8" }}
-    >
-      <img
-        data-lovable-blank-page-placeholder="REMOVE_THIS"
-        src="https://cdn.gpteng.co/blank-app-v1.svg"
-        alt="Your app will live here!"
-      />
+    <div className="app-shell">
+      <header className="topbar">
+        <a href="/" className="brand" aria-label="Pulse, início"><span className="brand-mark"><Activity size={23} strokeWidth={2.6}/></span>pulse<span className="brand-divider"/><span className="brand-caption">WORKSPACE</span></a>
+        <nav aria-label="Menu principal"><span className="nav-active"><Layers3 size={15}/> Simulador</span><button onClick={() => setHelp(true)}><CircleHelp size={15}/> Como funciona</button></nav>
+        <span className="sandbox-badge"><span className="status-dot"/> Ambiente de simulação</span>
+      </header>
+
+      <main>
+        <div className="breadcrumb">Workspace <span>/</span> <span>Simulador em lote</span></div>
+        <section className="page-heading">
+          <div><div className="eyebrow"><span/> SEU LABORATÓRIO DE TESTES</div><h1>Teste fluxos. <span>Não limites.</span></h1><p>Simule em escala, acompanhe cada resultado e mantenha tudo sob controle.</p></div>
+          <button className="button secondary help-button" onClick={() => setHelp(true)}><FileText size={15}/> Guia rápido <ArrowRight size={14}/></button>
+        </section>
+
+        <div className="safety-banner"><div className="safety-icon"><ShieldCheck size={21}/></div><div><strong>100% simulação. Zero transações reais.</strong><p>Este espaço usa apenas identificadores fictícios. Não insira números de cartões ou dados pessoais.</p></div><span className="safe-label"><LockKeyhole size={12}/> AMBIENTE SEGURO</span></div>
+
+        <section className="stats-grid" aria-label="Resumo da simulação">
+          <Stat label="Total de registros" value={started ? total : lines} icon={<Layers3 size={19}/>} detail="Registros na sua lista" tone="neutral"/>
+          <Stat label="Aprovadas" value={approved.length} icon={<CircleCheck size={19}/>} detail="Resultados positivos simulados" tone="success"/>
+          <Stat label="Reprovadas" value={declined.length} icon={<CircleX size={19}/>} detail="Resultados negativos simulados" tone="danger"/>
+          <Stat label="Na fila" value={total ? total - results.length : lines} icon={<ListFilter size={19}/>} detail="Aguardando processamento" tone="accent"/>
+        </section>
+
+        <div className="workspace-grid">
+          <section className="panel input-panel">
+            <div className="panel-heading"><div className="panel-title"><Code2 size={18}/><h2>Entrada de registros</h2></div><span className="small-badge">LOTE</span></div>
+            <div className="input-content"><div className="label-row"><label htmlFor="records">Sua lista de testes</label><span>Um registro por linha</span></div>
+              <div className="editor"><div className="editor-gutter" aria-hidden="true">{Array.from({ length: 12 }, (_, i) => <span key={i}>{String(i + 1).padStart(2, '0')}</span>)}</div><textarea id="records" value={input} disabled={locked} onChange={(e) => { setInput(e.target.value); setError(''); }} spellCheck={false} placeholder={'SIM-000001\nSIM-000002\nSIM-000003\n\nCole seus identificadores fictícios aqui...'} aria-describedby="format-hint"/></div>
+              <div className="editor-footer"><span><span className="status-dot"/>{format(lines)} registros</span><span>Até 10.000 por lote</span></div>
+              <div className="format-note" id="format-hint"><Code2 size={14}/><span>Formato aceito: <code>SIM-000001</code></span><button title="Entenda o formato" aria-label="Entenda o formato" onClick={() => setHelp(true)}><CircleHelp size={14}/></button></div>
+              <button className="generate-button" disabled={locked} onClick={() => { reset(); setInput(generateRecords()); }}><Sparkles size={16}/> Gerar 1.000 registros de exemplo <ArrowRight size={15}/></button>
+              <div className="config-row"><span><Zap size={15}/> Velocidade de simulação</span><div className="select-wrap"><select aria-label="Velocidade de simulação" value={speed} onChange={(e) => setSpeed(Number(e.target.value))}><option value={10}>Moderada</option><option value={50}>Rápida</option><option value={200}>Instantânea</option></select><ChevronDown size={12}/></div></div>
+              {error && <p className="error-message" role="alert">{error}</p>}
+              <div className="input-actions"><button className="button primary" disabled={!ready} onClick={running ? () => setRunning(false) : start}>{running ? <Pause size={15} fill="currentColor"/> : <Play size={15} fill="currentColor"/>}{running ? 'Pausar simulação' : locked ? 'Continuar simulação' : 'Iniciar simulação'}</button><button className="button icon-button" title="Limpar tudo" aria-label="Limpar tudo" onClick={() => { reset(); setInput(''); }}><Trash2 size={17}/></button></div>
+              <p className="local-note"><LockKeyhole size={11}/> Seus dados ficam apenas nesta sessão do navegador.</p>
+            </div>
+          </section>
+
+          <section className="results-workspace" aria-label="Resultados">
+            <div className="panel execution-panel"><div className="execution-title"><span className={running ? 'live-indicator running' : 'live-indicator'}><span/></span><strong>{running ? 'Simulação em andamento' : started && progress === 100 ? 'Simulação concluída' : locked ? 'Simulação pausada' : 'Pronto para começar'}</strong><span className="execution-state">{running ? 'EM EXECUÇÃO' : started && progress === 100 ? 'CONCLUÍDO' : locked ? 'PAUSADO' : 'EM ESPERA'}</span></div><div className="progress-label"><span>{format(results.length)} de {format(total)} processados</span><strong>{progress}%</strong></div><div className="progress-track" role="progressbar" aria-label="Progresso da simulação" aria-valuenow={progress} aria-valuemin={0} aria-valuemax={100}><div style={{ width: `${progress}%` }}/></div><div className="execution-bottom"><span><Activity size={12}/> {running ? `${format(speed * 10)} registros/s` : 'Aguardando sua próxima ação'}</span><span>Tempo decorrido <b>{elapsed.toFixed(1)}s</b></span></div></div>
+            <ResultPanel title="Aprovadas" items={approved} positive copied={copied === 'approved'} onCopy={() => copy(approved, 'approved')}/>
+            <ResultPanel title="Reprovadas" items={declined} positive={false} copied={copied === 'declined'} onCopy={() => copy(declined, 'declined')}/>
+          </section>
+        </div>
+        <section className="bottom-note"><div className="bottom-note-icon"><FlaskConical size={22}/></div><div><strong>Feito para experimentar. Pensado para aprender.</strong><p>Os resultados são fictícios e não representam a validade ou aprovação de qualquer cartão real.</p></div><span>SEM CONEXÃO COM BANCOS <ArrowDown size={13}/></span></section>
+        <footer><span>© {new Date().getFullYear()} Pulse <span className="footer-separator">/</span> Um espaço seguro para testar.</span><span><span className="status-dot"/> Processamento local <span className="footer-separator">·</span> v1.0</span></footer>
+      </main>
+      <dialog ref={helpRef} className="help-dialog" onCancel={() => setHelp(false)} onClick={(e) => { if (e.target === e.currentTarget) setHelp(false); }}><div className="dialog-heading"><div className="panel-title"><FlaskConical size={20}/><h2>Seu primeiro teste, em segundos.</h2></div><button className="button icon-button" onClick={() => setHelp(false)} aria-label="Fechar guia"><X size={18}/></button></div><p>Um laboratório local e inteiramente fictício. Não há conexões com bancos ou serviços de pagamento.</p><ol><li><b>Prepare sua lista.</b> Use “Gerar 1.000 registros de exemplo” ou cole identificadores de SIM-000000 a SIM-999999, um por linha.</li><li><b>Inicie a simulação.</b> Processe até 10.000 registros por lote. Você pode pausar e continuar quando quiser.</li><li><b>Explore os resultados.</b> As listas de aprovadas e reprovadas são separadas automaticamente e podem ser copiadas.</li></ol><div className="dialog-note"><ShieldCheck size={18}/><span>A classificação é fictícia e determinística: finais de 0 a 2 e de 5 a 7 são aprovados; os demais são reprovados. Recarregar a página apaga esta sessão.</span></div><button className="button primary" onClick={() => setHelp(false)}>Entendi, vamos testar <ArrowRight size={15}/></button></dialog>
     </div>
   );
+}
+function Stat({ label, value, icon, detail, tone }: { label: string; value: number; icon: React.ReactNode; detail: string; tone: string }) {
+  return <div className={`stat-card ${tone}`}><div className="stat-top"><span>{label}</span><span className="stat-icon">{icon}</span></div><strong className="stat-number">{format(value).padStart(2, '0')}</strong><span className="stat-detail">{detail}</span></div>;
+}
+function ResultPanel({ title, items, positive, copied, onCopy }: { title: string; items: SimResult[]; positive: boolean; copied: boolean; onCopy: () => void }) {
+  const Icon = positive ? CheckCheck : X;
+  return <div className={`panel result-panel ${positive ? 'success' : 'danger'}`}><div className="panel-heading"><div className="panel-title"><Icon size={17}/><h2>{title}</h2><span className="result-count">{format(items.length)}</span></div><div className="result-tools"><span>SIMULADO</span><button title={copied ? 'Copiado!' : `Copiar ${title.toLowerCase()}`} aria-label={`Copiar ${title.toLowerCase()}`} disabled={!items.length} onClick={onCopy}>{copied ? <Check size={14}/> : <Clipboard size={14}/>}</button></div></div><div className={`result-body ${items.length ? 'has-results' : ''}`} role="log" aria-label={`Lista de ${title.toLowerCase()}`} tabIndex={0}>{items.length ? <><div className="result-list">{items.slice(-100).map((r, i) => <div className="result-row" key={`${r.id}-${i}`}><span><Icon size={12}/>{r.id}</span><span>{r.reason}</span></div>)}</div>{items.length > 100 && <div className="result-truncated">Exibindo os últimos 100 resultados. Copie para obter os {format(items.length)}.</div>}</> : <div className="empty-results"><div className="empty-icon"><Icon size={21}/></div><strong>Nenhuma {positive ? 'aprovada' : 'reprovada'} por aqui. Ainda.</strong><p>Os resultados {positive ? 'aprovados' : 'reprovados'} aparecerão aqui durante a simulação.</p></div>}</div><div className="result-footer"><span className="status-dot"/>{items.length ? `${format(items.length)} resultados fictícios · apenas nesta sessão` : 'Aguardando resultados da simulação'}</div></div>;
 }

@@ -28,3 +28,8 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Project rules
+- Keep simulation parsing and deterministic outcomes in `src/lib/simulation.ts`, with colocated tests, so UI controls share one safe fictitious-data contract.
+- Simulation is browser-memory only with no payment endpoints or card validation; only `SIM-` identifiers are accepted to keep the laboratory separate from real financial data.
+- Centralize semantic OKLCH color tokens in `src/styles.css` so the dark workspace remains visually consistent.
