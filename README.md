@@ -6,7 +6,7 @@ O Pulse simula aprovações e reprovações com identificadores fictícios. O pr
 
 ## Como usar
 
-1. Gere cartões fictícios na aba **Gerador**. Cada linha tem o formato `0000000004273160 | 12/30 | 000`, com 16 dígitos, validade e código de três dígitos. O dígito verificador é sempre inválido para pagamentos. Use o botão **Usar no simulador** ou cole o lote na entrada, que também aceita identificadores como `SIM-000001`.
+1. Gere cartões fictícios na aba **Gerador**. Cada linha tem o formato `9971475718322561 | 09/28 | 594`, com 16 dígitos, validade e código de três dígitos. Os três campos variam conforme o identificador fictício. O dígito verificador é sempre inválido para pagamentos. Use o botão **Usar no simulador** ou cole o lote na entrada, que também aceita identificadores como `SIM-000001`.
 2. Configure as gateways fictícias. Cada registro passa por todas as gateways cadastradas, na ordem da lista. A interface mostra quantos testes o próximo lote vai gerar.
 3. Inicie o lote e acompanhe o progresso. Abra **Aprovadas** ou **Reprovadas** para ver os últimos resultados e use o botão de copiar para obter a lista completa.
 

@@ -30,14 +30,18 @@ describe('Simulação exclusivamente fictícia', () => {
     expect(() => parseRecords('SIM-000001\ntexto')).toThrow();
   });
   it('gera o formato numérico completo para o cartão de teste', () => {
-    expect(formatFixtureCard('SIM-427316')).toBe('0000000004273160 | 12/30 | 000');
-    expect(formatFixtureCard('SIM-000000')).toBe('0000000000000001 | 12/30 | 000');
+    const fixture = formatFixtureCard('SIM-427316');
+    expect(/^[1-9]{16} \| (0[1-9]|1[0-2])\/\d{2} \| [1-9]{3}$/.test(fixture)).toBe(true);
+    expect(parseRecords(formatFixtureCard('SIM-000000'))).toEqual(['SIM-000000']);
+    expect(parseRecords(formatFixtureCard('SIM-999999'))).toEqual(['SIM-999999']);
   });
 
   it('importa 5.000 registros numéricos e força um dígito verificador inválido em todos', () => {
     const ids = parseRecords(generateFromPrefix('42', 5000));
     const fixtures = ids.map(formatFixtureCard);
 
+    expect(new Set(fixtures.map((record) => record.split(' | ')[1])).size > 1).toBe(true);
+    expect(new Set(fixtures.map((record) => record.split(' | ')[2])).size > 1).toBe(true);
     for (const fixture of fixtures) {
       const [number] = fixture.split(' | ');
       const sum = [...number].reverse().reduce((total, digit, position) => {
@@ -54,8 +58,10 @@ describe('Simulação exclusivamente fictícia', () => {
     expect(parseRecords(`SIM-000001\n${formatFixtureCard('SIM-000002')}\nXXXX XXXX XX00 0003 | MM/AA | ***`))
       .toEqual(['SIM-000001', 'SIM-000002', 'SIM-000003']);
     expect(() => parseRecords('0000000004273165 | 12/30 | 000')).toThrow();
-    expect(() => parseRecords('0000000004273160 | 10/30 | 000')).toThrow();
-    expect(() => parseRecords('0000000004273160 | 12/30 | 123')).toThrow();
+    const fixture = formatFixtureCard('SIM-427316');
+    expect(parseRecords('0000000004273160 | 12/30 | 000')).toEqual(['SIM-427316']);
+    expect(() => parseRecords(fixture.replace(/\d{2}\//, '00/'))).toThrow();
+    expect(() => parseRecords(fixture.replace(/\d{3}$/, '000'))).toThrow();
   });
 
   it('separa resultados simulados de forma determinística', () => {

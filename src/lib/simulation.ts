@@ -16,18 +16,29 @@ export const MAX_RESULTS = 100000;
 
 const MASKED_CARD_PATTERN = /^XXXX XXXX XX(\d{2}) (\d{4}) \| MM\/AA \| \*\*\*$/;
 
-const FIXTURE_CARD_PATTERN = /^000000000(\d{6})\d \| /;
+const FIXTURE_CARD_PATTERN = /^9971[1-9]{4}([1-9]{7})[12] \| /;
+const LEGACY_CARD_PATTERN = /^(000000000(\d{6}))([01]) \| 12\/30 \| 000$/;
 
-export function formatFixtureCard(id: string): string {
-  const digits = id.slice(4);
-  // O prefixo só contém zeros. A soma abaixo cobre os seis dígitos variáveis.
-  const sum = Array.from(digits).reduce((total, digit, index) => {
-    const weighted = Number(digit) * (index % 2 === 0 ? 1 : 2);
+function encodeDigits(value: number, width: number): string {
+  return value.toString(9).padStart(width, '0').replace(/[0-8]/g, (digit) => String(Number(digit) + 1));
+}
+
+function luhnBodySum(body: string): number {
+  return Array.from(body).reduce((total, digit, index) => {
+    const weighted = Number(digit) * (index % 2 === 0 ? 2 : 1);
     return total + (weighted > 9 ? weighted - 9 : weighted);
   }, 0);
-  // Escolha sempre um último dígito que falhe na validação de Luhn.
-  const invalidCheckDigit = sum % 10 === 0 ? 1 : 0;
-  return `000000000${digits}${invalidCheckDigit} | 12/30 | 000`;
+}
+
+export function formatFixtureCard(id: string): string {
+  const serial = Number(id.slice(4));
+  const variation = encodeDigits((serial * 7919 + 1793) % 6561, 4);
+  const body = `9971${variation}${encodeDigits(serial, 7)}`;
+  const invalidCheckDigit = (luhnBodySum(body) + 1) % 10 === 0 ? 2 : 1;
+  const month = String(1 + serial % 12).padStart(2, '0');
+  const year = 27 + Math.floor(serial / 12) % 8;
+  const code = encodeDigits((serial * 37 + 259) % 729, 3);
+  return `${body}${invalidCheckDigit} | ${month}/${year} | ${code}`;
 }
 
 export function parseRecords(value: string): string[] {
@@ -39,8 +50,15 @@ export function parseRecords(value: string): string[] {
 
     const fixture = FIXTURE_CARD_PATTERN.exec(line);
     if (fixture) {
-      const id = `SIM-${fixture[1]}`;
-      if (formatFixtureCard(id) === line) return id;
+      const serial = Array.from(fixture[1]!).reduce((value, digit) => value * 9 + Number(digit) - 1, 0);
+      const id = `SIM-${String(serial).padStart(6, '0')}`;
+      if (serial <= 999999 && formatFixtureCard(id) === line) return id;
+    }
+
+    const legacy = LEGACY_CARD_PATTERN.exec(line);
+    if (legacy) {
+      const invalidCheckDigit = luhnBodySum(legacy[1]!) % 10 === 0 ? 1 : 0;
+      if (Number(legacy[3]) === invalidCheckDigit) return `SIM-${legacy[2]}`;
     }
 
     const masked = MASKED_CARD_PATTERN.exec(line);
