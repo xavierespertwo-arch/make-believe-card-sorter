@@ -90,6 +90,17 @@ describe('Simulação exclusivamente fictícia', () => {
     expect(parseRecords(fixtures.join('\r\n'))).toEqual(ids);
   });
 
+  it('importa o formato compacto de registros fictícios e valida todos os campos', () => {
+    const compact = '9959475718322561|0928|594';
+    const spaced = '9959475718322561 | 09/28 | 594';
+    expect(parseRecords(`${compact}\n${spaced}`)).toEqual(['SIM-427316', 'SIM-427316']);
+    expect(parseRecords('9971475718322561|0928|594')).toEqual(['SIM-427316']);
+    expect(() => parseRecords('9959475718322561|1028|594')).toThrow();
+    expect(() => parseRecords('9959475718322561|0928|595')).toThrow();
+    expect(() => parseRecords('9959475718322562|0928|594')).toThrow();
+    expect(() => parseRecords('1234567890123456|0928|594')).toThrow();
+  });
+
   it('aceita a mistura dos formatos fictícios e recusa mudanças nos campos numéricos', () => {
     expect(parseRecords(`SIM-000001\n${formatFixtureCard('SIM-000002')}\nXXXX XXXX XX00 0003 | MM/AA | ***`))
       .toEqual(['SIM-000001', 'SIM-000002', 'SIM-000003']);

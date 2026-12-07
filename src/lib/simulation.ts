@@ -18,7 +18,8 @@ const MASKED_CARD_PATTERN = /^XXXX XXXX XX(\d{2}) (\d{4}) \| MM\/AA \| \*\*\*$/;
 
 const FIXTURE_CARD_PATTERN = /^99[12345689][1-9]{5}([1-9]{7})[12]$/;
 const PREVIOUS_FIXTURE_CARD_PATTERN = /^9971[1-9]{4}([1-9]{7})[12]$/;
-const MATRIX_RECORD_PATTERN = /^(\d{6})(\d{10}) \| /;
+const MATRIX_RECORD_PATTERN = /^(\d{6})-TESTE-(\d{6}) \| /;
+const COMPACT_FIXTURE_PATTERN = /^(99[1-9]{14})\|(0[1-9]|1[0-2])(\d{2})\|([1-9]{3})$/;
 const LEGACY_CARD_PATTERN = /^(000000000(\d{6}))([01]) \| 12\/30 \| 000$/;
 
 function encodeDigits(value: number, width: number): string {
@@ -127,9 +128,11 @@ export function parseRecords(value: string): string[] {
     const rooted = MATRIX_RECORD_PATTERN.exec(line);
     if (rooted && matrixRecord(rooted[1]!, Number(rooted[2])) === line) return `SIM-${rooted[2]}`;
 
-    const number = line.split(' | ', 1)[0] ?? '';
+    const compact = COMPACT_FIXTURE_PATTERN.exec(line);
+    const fixture = compact ? `${compact[1]} | ${compact[2]}/${compact[3]} | ${compact[4]}` : line;
+    const number = fixture.split(' | ', 1)[0] ?? '';
     const serial = readFixtureSerial(number);
-    if (serial !== undefined && fixtureLine(serial, number) === line) {
+    if (serial !== undefined && fixtureLine(serial, number) === fixture) {
       return `SIM-${String(serial).padStart(6, '0')}`;
     }
 
