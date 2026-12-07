@@ -16,8 +16,18 @@ export const MAX_RESULTS = 100000;
 
 const MASKED_CARD_PATTERN = /^XXXX XXXX XX(\d{2}) (\d{4}) \| MM\/AA \| \*\*\*$/;
 
-export function formatMaskedCard(id: string): string {
-  return `XXXX XXXX XX${id.slice(4, 6)} ${id.slice(6)} | MM/AA | ***`;
+const FIXTURE_CARD_PATTERN = /^000000000(\d{6})\d \| /;
+
+export function formatFixtureCard(id: string): string {
+  const digits = id.slice(4);
+  // O prefixo só contém zeros. A soma abaixo cobre os seis dígitos variáveis.
+  const sum = Array.from(digits).reduce((total, digit, index) => {
+    const weighted = Number(digit) * (index % 2 === 0 ? 1 : 2);
+    return total + (weighted > 9 ? weighted - 9 : weighted);
+  }, 0);
+  // Escolha sempre um último dígito que falhe na validação de Luhn.
+  const invalidCheckDigit = sum % 10 === 0 ? 1 : 0;
+  return `000000000${digits}${invalidCheckDigit} | 12/30 | 000`;
 }
 
 export function parseRecords(value: string): string[] {
@@ -27,10 +37,16 @@ export function parseRecords(value: string): string[] {
   return lines.map((line) => {
     if (/^SIM-\d{6}$/.test(line)) return line;
 
+    const fixture = FIXTURE_CARD_PATTERN.exec(line);
+    if (fixture) {
+      const id = `SIM-${fixture[1]}`;
+      if (formatFixtureCard(id) === line) return id;
+    }
+
     const masked = MASKED_CARD_PATTERN.exec(line);
     if (masked) return `SIM-${masked[1]}${masked[2]}`;
 
-    throw new Error('Somente identificadores fictícios SIM-000001 ou cartões mascarados do gerador são aceitos.');
+    throw new Error('Somente identificadores fictícios SIM-000001 ou registros de teste do gerador são aceitos.');
   });
 }
 
