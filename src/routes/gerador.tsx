@@ -1,13 +1,13 @@
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router';
 import { useState } from 'react';
 import { Activity, ArrowLeft, ArrowRight, Check, Clipboard, FlaskConical, Hash, Layers3, ListOrdered, LockKeyhole, ShieldCheck, WandSparkles } from 'lucide-react';
-import { generateFromPrefix } from '@/lib/simulation';
+import { formatMaskedCard, generateFromPrefix } from '@/lib/simulation';
 import { stageGeneratedRecords } from '@/lib/generator-store';
 
 export const Route = createFileRoute('/gerador')({
   head: () => ({ meta: [
     { title: 'Pulse — Gerador de registros fictícios' },
-    { name: 'description', content: 'Gere 1.000 ou 5.000 identificadores SIM- aleatórios a partir de um prefixo fictício para usar no laboratório de simulação.' },
+    { name: 'description', content: 'Gere 1.000 ou 5.000 cartões mascarados para usar no simulador.' },
     { property: 'og:title', content: 'Pulse — Gerador de registros fictícios' },
     { property: 'og:description', content: 'Crie lotes fictícios para simulação. Sem números de cartão, conexões bancárias ou cobranças.' },
     { property: 'og:type', content: 'website' },
@@ -23,12 +23,13 @@ function GeneratorPage() {
   const [records, setRecords] = useState('');
   const [error, setError] = useState('');
   const [copied, setCopied] = useState(false);
+  const previewId = /^\d{1,3}$/.test(prefix) ? `SIM-${prefix.padEnd(6, '0')}` : 'SIM-420000';
   const generatedCount = records ? records.split('\n').length : 0;
 
   function generate(event: React.FormEvent) {
     event.preventDefault();
     try {
-      setRecords(generateFromPrefix(prefix, count));
+      setRecords(generateFromPrefix(prefix, count).split('\n').map(formatMaskedCard).join('\n'));
       setError('');
       setCopied(false);
     } catch (cause) {
@@ -67,7 +68,7 @@ function GeneratorPage() {
           <Link to="/" className="button secondary help-button"><ArrowLeft size={15}/> Voltar ao simulador</Link>
         </section>
 
-        <div className="safety-banner"><div className="safety-icon"><ShieldCheck size={21}/></div><div><strong>Somente identificadores SIM-. Nunca cartões reais.</strong><p>O prefixo não é uma BIN bancária e os registros gerados não representam números de cartão.</p></div><span className="safe-label"><LockKeyhole size={12}/> GERAÇÃO LOCAL</span></div>
+        <div className="safety-banner"><div className="safety-icon"><ShieldCheck size={21}/></div><div><strong>Cartões mascarados para a simulação.</strong><p>Cada linha mostra um identificador fictício, o marcador de validade MM/AA e o código mascarado.</p></div><span className="safe-label"><LockKeyhole size={12}/> GERAÇÃO LOCAL</span></div>
 
         <div className="generator-grid">
           <section className="panel generator-config" aria-labelledby="generator-title">
@@ -79,7 +80,7 @@ function GeneratorPage() {
               <label htmlFor="generator-count">Quantidade de cartões fictícios</label>
               <div className="select-wrap generator-count"><select id="generator-count" value={count} onChange={(event) => setCount(Number(event.target.value) as 1000 | 5000)}><option value={1000}>1.000 registros aleatórios</option><option value={5000}>5.000 registros aleatórios</option></select></div>
               <p className="generator-count-hint">Para 5.000 registros únicos, use um prefixo de até 2 dígitos.</p>
-              <div className="generator-preview" aria-live="polite"><span>Prévia do formato</span><code>{prefix ? `SIM-${prefix}${'0'.repeat(6 - prefix.length)}` : 'SIM-420000'}</code></div>
+              <div className="generator-preview" aria-live="polite"><span>Prévia do formato</span><code>{formatMaskedCard(previewId)}</code></div>
               {error && <p className="error-message" role="alert">{error}</p>}
               <button className="button primary generator-submit" type="submit"><WandSparkles size={16}/> Gerar {count.toLocaleString('pt-BR')} aleatórios <ArrowRight size={15}/></button>
               <p className="local-note"><LockKeyhole size={11}/> Tudo acontece somente nesta sessão do navegador.</p>
@@ -90,7 +91,7 @@ function GeneratorPage() {
             <div className="panel-heading"><div className="panel-title"><ListOrdered size={18}/><h2 id="output-title">Registros gerados</h2></div><span className="small-badge">{generatedCount.toLocaleString('pt-BR')} REGISTROS</span></div>
             <div className="generator-output-content">
               <div className="label-row"><label htmlFor="generated-records">Seu lote fictício</label><span>Um registro por linha</span></div>
-              <textarea id="generated-records" className="generated-textarea" value={records} readOnly spellCheck={false} placeholder={'Os identificadores aleatórios aparecerão aqui.\n\nExemplo com prefixo 42:\nSIM-427316\nSIM-420854\nSIM-429107\n...\nSomente dados fictícios SIM-.'} aria-live="polite"/>
+              <textarea id="generated-records" className="generated-textarea" value={records} readOnly spellCheck={false} placeholder={`Cada linha contém um cartão mascarado.\n\nExemplo:\n${formatMaskedCard('SIM-427316')}`} aria-live="polite"/>
               <div className="generator-actions"><button className="button secondary" type="button" disabled={!records} onClick={copy}>{copied ? <Check size={15}/> : <Clipboard size={15}/>} {copied ? 'Lista copiada' : 'Copiar lista'}</button><button className="button primary" type="button" disabled={!records} onClick={sendToSimulator}>Usar no simulador <ArrowRight size={15}/></button></div>
             </div>
           </section>

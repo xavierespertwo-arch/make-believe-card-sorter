@@ -6,7 +6,7 @@ O Pulse simula aprovações e reprovações com identificadores fictícios. O pr
 
 ## Como usar
 
-1. Gere uma lista na aba **Gerador** ou cole identificadores como `SIM-000001`, um por linha.
+1. Gere cartões mascarados na aba **Gerador**. Cada linha tem o formato `XXXX XXXX XX42 7316 | MM/AA | ***`. Use o botão **Usar no simulador** ou cole o lote na entrada, que também aceita identificadores como `SIM-000001`.
 2. Configure as gateways fictícias. Cada registro passa por todas as gateways cadastradas, na ordem da lista. A interface mostra quantos testes o próximo lote vai gerar.
 3. Inicie o lote e acompanhe o progresso. Abra **Aprovadas** ou **Reprovadas** para ver os últimos resultados e use o botão de copiar para obter a lista completa.
 

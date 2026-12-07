@@ -14,14 +14,24 @@ export function carryResults(previous: PanelResults, current: PanelResults): Pan
 export const MAX_RECORDS = 10000;
 export const MAX_RESULTS = 100000;
 
+const MASKED_CARD_PATTERN = /^XXXX XXXX XX(\d{2}) (\d{4}) \| MM\/AA \| \*\*\*$/;
+
+export function formatMaskedCard(id: string): string {
+  return `XXXX XXXX XX${id.slice(4, 6)} ${id.slice(6)} | MM/AA | ***`;
+}
+
 export function parseRecords(value: string): string[] {
   const lines = value.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
   if (!lines.length) throw new Error('Insira registros fictícios ou gere uma lista de exemplo.');
   if (lines.length > MAX_RECORDS) throw new Error('Use até 10.000 registros por simulação.');
-  if (lines.some((line) => !/^SIM-\d{6}$/.test(line))) {
-    throw new Error('Somente identificadores fictícios no formato SIM-000001 são aceitos. Não insira dados de cartões.');
-  }
-  return lines;
+  return lines.map((line) => {
+    if (/^SIM-\d{6}$/.test(line)) return line;
+
+    const masked = MASKED_CARD_PATTERN.exec(line);
+    if (masked) return `SIM-${masked[1]}${masked[2]}`;
+
+    throw new Error('Somente identificadores fictícios SIM-000001 ou cartões mascarados do gerador são aceitos.');
+  });
 }
 
 export function generateRecords(count = 1000): string {

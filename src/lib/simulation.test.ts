@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { carryResults, generateFromPrefix, generateRecords, parseRecords, planRun, simulateRecord, simulateBatch, type SimResult } from './simulation';
+import { carryResults, formatMaskedCard, generateFromPrefix, generateRecords, parseRecords, planRun, simulateRecord, simulateBatch, type SimResult } from './simulation';
 
 describe('Simulação exclusivamente fictícia', () => {
   it('aceita lotes de 1.000 ou mais registros', () => {
@@ -29,6 +29,23 @@ describe('Simulação exclusivamente fictícia', () => {
     expect(() => parseRecords('1234567890123456|12|2030|123')).toThrow('Somente identificadores fictícios');
     expect(() => parseRecords('SIM-000001\ntexto')).toThrow();
   });
+  it('gera o formato de cartão mascarado a partir do identificador fictício', () => {
+    expect(formatMaskedCard('SIM-427316')).toBe('XXXX XXXX XX42 7316 | MM/AA | ***');
+    expect(formatMaskedCard('SIM-000001')).toBe('XXXX XXXX XX00 0001 | MM/AA | ***');
+  });
+
+  it('importa os 5.000 cartões mascarados do gerador sem alterar os identificadores', () => {
+    const records = parseRecords(generateFromPrefix('42', 5000));
+    const masked = records.map(formatMaskedCard).join('\r\n');
+    expect(parseRecords(masked)).toEqual(records);
+    expect(parseRecords(`SIM-000001\n${formatMaskedCard('SIM-000002')}`)).toEqual(['SIM-000001', 'SIM-000002']);
+  });
+
+  it('recusa cartão mascarado sem os marcadores fictícios de validade e código', () => {
+    expect(() => parseRecords('XXXX XXXX XX42 7316 | 12/30 | ***')).toThrow();
+    expect(() => parseRecords('XXXX XXXX XX42 7316 | MM/AA | 123')).toThrow();
+  });
+
   it('separa resultados simulados de forma determinística', () => {
     const results = parseRecords(generateRecords()).map((id) => simulateRecord(id));
     expect(results.filter((r) => r.approved)).toHaveLength(600);
