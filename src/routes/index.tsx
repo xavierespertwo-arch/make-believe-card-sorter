@@ -31,7 +31,6 @@ function Index() {
   }
   const [results, setResults] = useState<SimResult[]>([]);
   const [open, setOpen] = useState<Record<PanelKey, boolean>>({ approved: false, declined: false });
-  const [reviewed, setReviewed] = useState<Record<PanelKey, boolean>>({ approved: false, declined: false });
   const [kept, setKept] = useState<Record<PanelKey, SimResult[]>>({ approved: [], declined: [] });
   const [queue, setQueue] = useState<string[]>([]);
   const [running, setRunning] = useState(false);
@@ -79,21 +78,18 @@ function Index() {
     try {
       const records = parseRecords(input);
       planRun(records, gateways);
-      // O que você abriu para ver continua salvo; o que ficou minimizado se apaga neste novo teste.
-      setKept((prev) => carryResults(prev, { approved: runApproved, declined: runDeclined }, reviewed));
-      setReviewed({ approved: false, declined: false });
+      // As aprovadas se acumulam entre testes; as reprovadas se apagam quando um novo teste começa.
+      setKept((prev) => carryResults(prev, { approved: runApproved, declined: runDeclined }));
       setOpen({ approved: false, declined: false });
       setError(''); setQueue(records); setResults([]); setElapsed(0); setStarted(true); setRunning(true);
     } catch (e) { setError(e instanceof Error ? e.message : 'Confira a lista.'); }
   }
   function reset() {
     setRunning(false); setStarted(false); setQueue([]); setResults([]); setElapsed(0); setError('');
-    setKept({ approved: [], declined: [] }); setReviewed({ approved: false, declined: false }); setOpen({ approved: false, declined: false });
+    setKept({ approved: [], declined: [] }); setOpen({ approved: false, declined: false });
   }
   function togglePanel(key: PanelKey) {
-    const next = !open[key];
-    setOpen({ ...open, [key]: next });
-    if (next) setReviewed({ ...reviewed, [key]: true });
+    setOpen({ ...open, [key]: !open[key] });
   }
   async function copy(items: SimResult[], label: string) {
     try {
@@ -122,7 +118,7 @@ function Index() {
         <section className="stats-grid" aria-label="Resumo da simulação">
           <Stat label="Total de registros" value={started ? total : lines} icon={<Layers3 size={19}/>} detail="Registros na sua lista" tone="neutral"/>
           <Stat label="Aprovadas" value={approved.length} icon={<CircleCheck size={19}/>} detail={kept.approved.length ? `${format(kept.approved.length)} de testes anteriores` : 'Resultados positivos simulados'} tone="success"/>
-          <Stat label="Reprovadas" value={declined.length} icon={<CircleX size={19}/>} detail={kept.declined.length ? `${format(kept.declined.length)} de testes anteriores` : 'Resultados negativos simulados'} tone="danger"/>
+          <Stat label="Reprovadas" value={declined.length} icon={<CircleX size={19}/>} detail="Resultados negativos simulados" tone="danger"/>
           <Stat label="Na fila" value={started ? Math.max(0, totalTests - results.length) : lines * activeGateways.length} icon={<ListFilter size={19}/>} detail="Testes aguardando" tone="accent"/>
         </section>
 
@@ -176,7 +172,7 @@ function Index() {
         <section className="bottom-note"><div className="bottom-note-icon"><FlaskConical size={22}/></div><div><strong>Feito para experimentar. Pensado para aprender.</strong><p>Os resultados são fictícios e não representam a validade ou aprovação de qualquer cartão real.</p></div><span>SEM CONEXÃO COM BANCOS <ArrowDown size={13}/></span></section>
         <footer><span>© {new Date().getFullYear()} Pulse <span className="footer-separator">/</span> Um espaço seguro para testar.</span><span><span className="status-dot"/> Processamento local <span className="footer-separator">·</span> v1.0</span></footer>
       </main>
-      <dialog ref={helpRef} className="help-dialog" onCancel={() => setHelp(false)} onClick={(e) => { if (e.target === e.currentTarget) setHelp(false); }}><div className="dialog-heading"><div className="panel-title"><FlaskConical size={20}/><h2>Seu primeiro teste, em segundos.</h2></div><button className="button icon-button" onClick={() => setHelp(false)} aria-label="Fechar guia"><X size={18}/></button></div><p>Um laboratório local e inteiramente fictício. Não há conexões com bancos ou serviços de pagamento.</p><ol><li><b>Prepare sua lista.</b> Use “Gerar 1.000 registros de exemplo” ou cole identificadores de SIM-000000 a SIM-999999, um por linha.</li><li><b>Configure suas gateways fictícias.</b> Adicione nomes e ative as gateways. Cada registro será testado em todas elas, uma após outra. Nenhum serviço real é conectado.</li><li><b>Inicie a simulação.</b> Processe até 10.000 registros por lote — até 100.000 testes. Você pode pausar e continuar quando quiser.</li><li><b>Explore os resultados.</b> As listas de aprovadas e reprovadas ficam minimizadas: clique no título para abrir e ver. O que você não abrir se apaga quando um novo teste começa.</li></ol><div className="dialog-note"><ShieldCheck size={18}/><span>A classificação é fictícia e determinística: cada gateway tem seu próprio turno sobre o mesmo registro, então um mesmo identificador pode ser aprovado em uma e reprovado em outra. Recarregar a página apaga esta sessão.</span></div><button className="button primary" onClick={() => setHelp(false)}>Entendi, vamos testar <ArrowRight size={15}/></button></dialog>
+      <dialog ref={helpRef} className="help-dialog" onCancel={() => setHelp(false)} onClick={(e) => { if (e.target === e.currentTarget) setHelp(false); }}><div className="dialog-heading"><div className="panel-title"><FlaskConical size={20}/><h2>Seu primeiro teste, em segundos.</h2></div><button className="button icon-button" onClick={() => setHelp(false)} aria-label="Fechar guia"><X size={18}/></button></div><p>Um laboratório local e inteiramente fictício. Não há conexões com bancos ou serviços de pagamento.</p><ol><li><b>Prepare sua lista.</b> Use “Gerar 1.000 registros de exemplo” ou cole identificadores de SIM-000000 a SIM-999999, um por linha.</li><li><b>Configure suas gateways fictícias.</b> Adicione nomes e ative as gateways. Cada registro será testado em todas elas, uma após outra. Nenhum serviço real é conectado.</li><li><b>Inicie a simulação.</b> Processe até 10.000 registros por lote — até 100.000 testes. Você pode pausar e continuar quando quiser.</li><li><b>Explore os resultados.</b> As listas ficam minimizadas: clique no título para abrir e ver. As aprovadas se acumulam entre testes; as reprovadas se apagam quando um novo teste começa.</li></ol><div className="dialog-note"><ShieldCheck size={18}/><span>A classificação é fictícia e determinística: cada gateway tem seu próprio turno sobre o mesmo registro, então um mesmo identificador pode ser aprovado em uma e reprovado em outra. Recarregar a página apaga esta sessão.</span></div><button className="button primary" onClick={() => setHelp(false)}>Entendi, vamos testar <ArrowRight size={15}/></button></dialog>
     </div>
   );
 }

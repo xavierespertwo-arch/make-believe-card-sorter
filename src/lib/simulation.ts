@@ -3,11 +3,11 @@ export type SimGateway = { id: number; name: string; enabled: boolean };
 export type PanelKey = 'approved' | 'declined';
 export type PanelResults = Record<PanelKey, SimResult[]>;
 
-// O que você abriu para ver continua salvo; o que ficou minimizado se apaga quando um novo teste começa.
-export function carryResults(previous: PanelResults, current: PanelResults, reviewed: Record<PanelKey, boolean>): PanelResults {
+// As aprovadas se acumulam entre testes; as reprovadas se apagam quando um novo teste começa.
+export function carryResults(previous: PanelResults, current: PanelResults): PanelResults {
   return {
-    approved: reviewed.approved ? [...previous.approved, ...current.approved] : [],
-    declined: reviewed.declined ? [...previous.declined, ...current.declined] : [],
+    approved: [...previous.approved, ...current.approved],
+    declined: [],
   };
 }
 

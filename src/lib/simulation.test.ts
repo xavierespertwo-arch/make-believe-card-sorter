@@ -71,22 +71,24 @@ describe('Simulação exclusivamente fictícia', () => {
     const ten = Array.from({ length: 10 }, (_, i) => ({ id: i + 1, name: `Gateway ${i}`, enabled: true }));
     expect(planRun(Array(1000).fill('SIM-000001'), ten)).toBe(10000);
   });
-  it('mantém apenas a lista que foi aberta e apaga a que ficou minimizada', () => {
+  it('mantém as aprovadas e apaga as reprovadas ao iniciar um novo teste', () => {
     const current = { approved: [simulateRecord('SIM-000001')], declined: [simulateRecord('SIM-000003')] };
-    const kept = carryResults({ approved: [], declined: [] }, current, { approved: true, declined: false });
-    expect(kept.approved).toHaveLength(1);
+    const kept = carryResults({ approved: [], declined: [] }, current);
+    expect(kept.approved.map((r) => r.id)).toEqual(['SIM-000001']);
     expect(kept.declined).toHaveLength(0);
   });
-  it('acumula as execuções apenas das listas abertas', () => {
+  it('acumula as aprovadas de todos os testes anteriores', () => {
     const first = { approved: [simulateRecord('SIM-000001')], declined: [] as SimResult[] };
     const second = { approved: [simulateRecord('SIM-000002')], declined: [simulateRecord('SIM-000003')] };
-    const kept = carryResults(first, second, { approved: true, declined: true });
+    const kept = carryResults(first, second);
     expect(kept.approved.map((r) => r.id)).toEqual(['SIM-000001', 'SIM-000002']);
-    expect(kept.declined).toHaveLength(1);
+    expect(kept.declined).toHaveLength(0);
   });
-  it('esvazia as duas listas quando nenhuma foi aberta', () => {
-    const previous = { approved: [simulateRecord('SIM-000002')], declined: [] as SimResult[] };
-    const current = { approved: [simulateRecord('SIM-000001')], declined: [simulateRecord('SIM-000003')] };
-    expect(carryResults(previous, current, { approved: false, declined: false })).toEqual({ approved: [], declined: [] });
+  it('apaga as reprovadas mesmo quando a lista tinha resultados salvos', () => {
+    const previous = { approved: [simulateRecord('SIM-000002')], declined: [simulateRecord('SIM-000003')] };
+    const current = { approved: [] as SimResult[], declined: [simulateRecord('SIM-000004')] };
+    const kept = carryResults(previous, current);
+    expect(kept.approved.map((r) => r.id)).toEqual(['SIM-000002']);
+    expect(kept.declined).toEqual([]);
   });
 });
