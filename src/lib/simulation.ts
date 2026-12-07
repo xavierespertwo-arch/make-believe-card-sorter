@@ -16,7 +16,7 @@ export const MAX_RESULTS = 100000;
 
 const MASKED_CARD_PATTERN = /^XXXX XXXX XX(\d{2}) (\d{4}) \| MM\/AA \| \*\*\*$/;
 
-const FIXTURE_CARD_PATTERN = /^9971[1-9]{4}([1-9]{7})[12] \| /;
+const FIXTURE_CARD_PATTERN = /^9971[1-9]{4}([1-9]{7})[12]$/;
 const LEGACY_CARD_PATTERN = /^(000000000(\d{6}))([01]) \| 12\/30 \| 000$/;
 
 function encodeDigits(value: number, width: number): string {
@@ -41,6 +41,27 @@ export function formatFixtureCard(id: string): string {
   return `${body}${invalidCheckDigit} | ${month}/${year} | ${code}`;
 }
 
+function fixtureIdFromNumber(number: string): string | undefined {
+  const encoded = FIXTURE_CARD_PATTERN.exec(number)?.[1];
+  if (!encoded) return;
+
+  const serial = Array.from(encoded).reduce((value, digit) => value * 9 + Number(digit) - 1, 0);
+  if (serial > 999999) return;
+
+  return `SIM-${String(serial).padStart(6, '0')}`;
+}
+
+export function getFixtureMatrixReference(number: string, expiry: string): string {
+  const normalized = number.trim().replaceAll(' ', '');
+  const id = fixtureIdFromNumber(normalized);
+  if (id) {
+    const [expectedNumber, expectedExpiry] = formatFixtureCard(id).split(' | ');
+    if (normalized === expectedNumber && expiry.trim() === expectedExpiry) return id.slice(4);
+  }
+
+  throw new Error('Use o número e a validade de um cartão fictício gerado pelo Pulse.');
+}
+
 export function parseRecords(value: string): string[] {
   const lines = value.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
   if (!lines.length) throw new Error('Insira registros fictícios ou gere uma lista de exemplo.');
@@ -48,12 +69,8 @@ export function parseRecords(value: string): string[] {
   return lines.map((line) => {
     if (/^SIM-\d{6}$/.test(line)) return line;
 
-    const fixture = FIXTURE_CARD_PATTERN.exec(line);
-    if (fixture) {
-      const serial = Array.from(fixture[1]!).reduce((value, digit) => value * 9 + Number(digit) - 1, 0);
-      const id = `SIM-${String(serial).padStart(6, '0')}`;
-      if (serial <= 999999 && formatFixtureCard(id) === line) return id;
-    }
+    const fixtureId = fixtureIdFromNumber(line.split(' | ', 1)[0] ?? '');
+    if (fixtureId && formatFixtureCard(fixtureId) === line) return fixtureId;
 
     const legacy = LEGACY_CARD_PATTERN.exec(line);
     if (legacy) {
@@ -83,8 +100,23 @@ export function generateFromPrefix(prefix: string, count: 1000 | 5000 = 1000): s
   const capacity = 10 ** sequenceWidth;
   if (count > capacity) throw new Error('Para gerar 5.000 registros únicos, use um prefixo de 1 ou 2 dígitos.');
 
-  // Embaralhamento parcial com semente estável: aleatório para o usuário, reproduzível nos testes.
-  let seed = Array.from(`SIM-${normalized}:${count}`).reduce((hash, char) => Math.imul(hash ^ char.charCodeAt(0), 16777619), 2166136261);
+  return sampleSequences(capacity, count, `SIM-${normalized}:${count}`)
+    .map((sequence) => `SIM-${normalized}${String(sequence).padStart(sequenceWidth, '0')}`)
+    .join('\n');
+}
+
+export function generateFromMatrix(reference: string, count: 1000 | 5000 = 1000): string {
+  const normalized = reference.trim();
+  if (!/^\d{6}$/.test(normalized)) throw new Error('Digite uma referência fictícia de 6 dígitos.');
+  if (count !== 1000 && count !== 5000) throw new Error('Escolha 1.000 ou 5.000 registros fictícios.');
+
+  return sampleSequences(1000000, count, `matrix:${normalized}`)
+    .map((sequence) => formatFixtureCard(`SIM-${String(sequence).padStart(6, '0')}`))
+    .join('\n');
+}
+
+function sampleSequences(capacity: number, count: number, key: string): number[] {
+  let seed = Array.from(key).reduce((hash, char) => Math.imul(hash ^ char.charCodeAt(0), 16777619), 2166136261);
   const random = () => {
     seed += 0x6D2B79F5;
     let value = seed;
@@ -92,12 +124,17 @@ export function generateFromPrefix(prefix: string, count: 1000 | 5000 = 1000): s
     value ^= value + Math.imul(value ^ value >>> 7, value | 61);
     return ((value ^ value >>> 14) >>> 0) / 4294967296;
   };
-  const sequences = Array.from({ length: capacity }, (_, index) => index);
+
+  // Embaralhamento parcial. Armazena somente as posições que já foram trocadas.
+  const swaps = new Map<number, number>();
+  const sample: number[] = [];
   for (let index = 0; index < count; index += 1) {
     const other = index + Math.floor(random() * (capacity - index));
-    [sequences[index], sequences[other]] = [sequences[other]!, sequences[index]!];
+    sample.push(swaps.get(other) ?? other);
+    swaps.set(other, swaps.get(index) ?? index);
+    swaps.delete(index);
   }
-  return sequences.slice(0, count).map((sequence) => `SIM-${normalized}${String(sequence).padStart(sequenceWidth, '0')}`).join('\n');
+  return sample;
 }
 
 export function planRun(records: string[], gateways: SimGateway[]): number {

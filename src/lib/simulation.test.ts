@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { carryResults, formatFixtureCard, generateFromPrefix, generateRecords, parseRecords, planRun, simulateRecord, simulateBatch, type SimResult } from './simulation';
+import { carryResults, formatFixtureCard, generateFromMatrix, generateFromPrefix, getFixtureMatrixReference, generateRecords, parseRecords, planRun, simulateRecord, simulateBatch, type SimResult } from './simulation';
 
 describe('Simulação exclusivamente fictícia', () => {
   it('aceita lotes de 1.000 ou mais registros', () => {
@@ -29,6 +29,29 @@ describe('Simulação exclusivamente fictícia', () => {
     expect(() => parseRecords('1234567890123456|12|2030|123')).toThrow('Somente identificadores fictícios');
     expect(() => parseRecords('SIM-000001\ntexto')).toThrow();
   });
+  it('gera lotes únicos e reproduzíveis usando uma referência de seis dígitos', () => {
+    const batch = generateFromMatrix('123456', 5000);
+    const records = parseRecords(batch);
+    expect(records).toHaveLength(5000);
+    expect(new Set(records).size).toBe(5000);
+    expect(batch.split('\n').every((line) => line.startsWith('9971'))).toBe(true);
+    expect(generateFromMatrix('123456', 5000)).toBe(batch);
+    expect(generateFromMatrix('012345')).not.toEqual(generateFromMatrix('123456'));
+    expect(() => generateFromMatrix('12345')).toThrow('6 dígitos');
+    expect(() => generateFromMatrix('1234567')).toThrow('6 dígitos');
+  });
+
+  it('usa o número e a validade de um cartão fictício como referência do lote', () => {
+    const [number, expiry] = formatFixtureCard('SIM-427316').split(' | ');
+    const spacedNumber = number!.match(/.{4}/g)!.join(' ');
+    const matrix = getFixtureMatrixReference(spacedNumber, expiry!);
+    expect(matrix).toBe('427316');
+    expect(parseRecords(generateFromMatrix(matrix))).toHaveLength(1000);
+    expect(() => getFixtureMatrixReference(number!, '00/00')).toThrow('cartão fictício');
+    expect(() => getFixtureMatrixReference('1234567890123456', expiry!)).toThrow('cartão fictício');
+    expect(() => getFixtureMatrixReference(number!.slice(0, -1) + '3', expiry!)).toThrow('cartão fictício');
+  });
+
   it('gera o formato numérico completo para o cartão de teste', () => {
     const fixture = formatFixtureCard('SIM-427316');
     expect(/^[1-9]{16} \| (0[1-9]|1[0-2])\/\d{2} \| [1-9]{3}$/.test(fixture)).toBe(true);
