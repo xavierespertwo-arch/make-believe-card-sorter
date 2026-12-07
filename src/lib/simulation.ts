@@ -1,4 +1,14 @@
-export type SimResult = { id: string; approved: boolean; reason: string };
+export type SimResult = { id: string; approved: boolean; reason: string; gateway?: string };
+export type SimGateway = { id: number; name: string; enabled: boolean };
+
+export function simulateBatch(records: string[], offset: number, gateways: SimGateway[]): SimResult[] {
+  const active = gateways.filter((gateway) => gateway.enabled);
+  if (!active.length) throw new Error('Ative pelo menos uma gateway fictícia para iniciar.');
+  return records.map((id, index) => {
+    const gateway = active[(offset + index) % active.length];
+    return { ...simulateRecord(id), gateway: gateway!.name };
+  });
+}
 export const MAX_RECORDS = 10000;
 export function parseRecords(value: string): string[] {
   const lines = value.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);

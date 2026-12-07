@@ -127,6 +127,25 @@ select { appearance: none; border: 1px solid var(--border); border-radius: 5px; 
 .icon-button { padding: 0; width: 40px; background: transparent; border: 1px solid var(--border); color: var(--muted-foreground); flex-shrink: 0; }
 .local-note { color: var(--subtle); font-size: 8px; display: flex; align-items: center; justify-content: center; gap: 5px; margin: 13px 0 0; line-height: 1.6; }
 .error-message { color: var(--danger); font-size: 11px; line-height: 1.6; }
+.gateway-panel { margin-bottom: 20px; }
+.gateway-content { padding: 18px 20px; }
+.gateway-description, .gateway-hint { color: var(--muted-foreground); font-size: 11px; line-height: 1.8; margin: 0 0 16px; }
+.gateway-hint { font-size: 10px; margin: 10px 0 16px; }
+.gateway-form { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 12px; align-items: end; }
+.gateway-form label { display: block; font-size: 11px; margin-bottom: 8px; }
+.gateway-form input { width: 100%; min-width: 0; border: 1px solid var(--border); border-radius: 6px; background: var(--secondary); color: var(--foreground); padding: 11px 12px; font-size: 12px; }
+.gateway-form input:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.gateway-list { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,230px),1fr)); gap: 12px; }
+.gateway-card { min-width: 0; border: 1px solid var(--border); border-radius: 7px; padding: 14px; background: var(--secondary); }
+.gateway-card-heading { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; gap: 8px; }
+.gateway-card-heading strong { font-size: 12px; overflow-wrap: anywhere; }
+.gateway-remove { display: flex; padding: 7px; color: var(--muted-foreground); background: transparent; border: 1px solid var(--border); border-radius: 5px; }
+.gateway-toggle { display: flex; align-items: center; gap: 7px; font-size: 11px; color: var(--muted-foreground); margin: 10px 0 14px; }
+.gateway-toggle input { accent-color: var(--primary); }
+.gateway-totals { display: flex; flex-direction: column; gap: 7px; color: var(--muted-foreground); font-size: 10px; }
+.result-detail { text-align: right; overflow-wrap: anywhere; min-width: 0; }
+.result-detail b { display: block; font-size: 9px; color: var(--foreground); font-weight: 400; margin-bottom: 4px; }
+@media (max-width: 650px) { .gateway-form { grid-template-columns: minmax(0,1fr); } .gateway-content { padding: 16px; } }
 .results-workspace { display: flex; flex-direction: column; gap: 17px; }
 .execution-panel { padding: 19px 20px 15px; }
 .execution-title { display: flex; align-items: center; gap: 8px; }

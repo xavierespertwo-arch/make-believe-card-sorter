@@ -33,3 +33,4 @@ use the editor.
 - Keep simulation parsing and deterministic outcomes in `src/lib/simulation.ts`, with colocated tests, so UI controls share one safe fictitious-data contract.
 - Simulation is browser-memory only with no payment endpoints or card validation; only `SIM-` identifiers are accepted to keep the laboratory separate from real financial data.
 - Centralize semantic OKLCH color tokens in `src/styles.css` so the dark workspace remains visually consistent.
+- Distribute simulated batches across enabled in-memory gateways in `src/lib/simulation.ts`, preserving the global queue offset on resume so each fictitious record is processed once.

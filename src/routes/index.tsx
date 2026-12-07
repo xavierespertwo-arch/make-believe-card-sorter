@@ -1,7 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router';
 import { useEffect, useRef, useState } from 'react';
 import { Activity, ArrowDown, ArrowRight, Check, CheckCheck, ChevronDown, CircleCheck, CircleHelp, CircleX, Clipboard, Code2, FileText, FlaskConical, Layers3, ListFilter, Loader2, LockKeyhole, Pause, Play, RotateCcw, ShieldCheck, Sparkles, Trash2, X, Zap } from 'lucide-react';
-import { generateRecords, parseRecords, simulateRecord, type SimResult } from '@/lib/simulation';
+import { generateRecords, parseRecords, simulateBatch, type SimResult, type SimGateway } from '@/lib/simulation';
 
 export const Route = createFileRoute('/')({
   head: () => ({ meta: [
@@ -18,6 +18,17 @@ const format = (n: number) => n.toLocaleString('pt-BR');
 
 function Index() {
   const [input, setInput] = useState('');
+  const [gateways, setGateways] = useState<SimGateway[]>([{ id: 1, name: 'Gateway 01', enabled: true }]);
+  const [gatewayName, setGatewayName] = useState('');
+  const gatewaySequence = useRef(2);
+  const activeGateways = gateways.filter((gateway) => gateway.enabled);
+  function addGateway() {
+    const name = gatewayName.trim();
+    if (!/^[\p{L}\p{N} _-]{1,32}$/u.test(name)) { setError('Use um nome fictício de até 32 letras, números, espaços, hífens ou sublinhados. Não insira URLs ou chaves.'); return; }
+    if (gateways.some((gateway) => gateway.name.toLocaleLowerCase() === name.toLocaleLowerCase())) { setError('Já existe uma gateway com esse nome.'); return; }
+    setGateways((prev) => [...prev, { id: gatewaySequence.current++, name, enabled: true }]);
+    setGatewayName(''); setError('');
+  }
   const [results, setResults] = useState<SimResult[]>([]);
   const [queue, setQueue] = useState<string[]>([]);
   const [running, setRunning] = useState(false);
@@ -44,11 +55,11 @@ function Index() {
   useEffect(() => {
     if (!running) return;
     const timer = window.setInterval(() => {
-      setResults((prev) => [...prev, ...queue.slice(prev.length, prev.length + speed).map(simulateRecord)]);
+      setResults((prev) => [...prev, ...simulateBatch(queue.slice(prev.length, prev.length + speed), prev.length, gateways)]);
       setElapsed((prev) => prev + 0.1);
     }, 100);
     return () => window.clearInterval(timer);
-  }, [running, queue, speed]);
+  }, [running, queue, speed, gateways]);
   useEffect(() => {
     if (running && total > 0 && results.length >= total) setRunning(false);
   }, [results.length, running, total]);
@@ -56,6 +67,7 @@ function Index() {
   function start() {
     if (locked) { setRunning(true); return; }
     try {
+      if (!activeGateways.length) throw new Error('Ative pelo menos uma gateway fictícia para iniciar.');
       const records = parseRecords(input);
       setError(''); setQueue(records); setResults([]); setElapsed(0); setStarted(true); setRunning(true);
     } catch (e) { setError(e instanceof Error ? e.message : 'Confira a lista.'); }
@@ -65,7 +77,7 @@ function Index() {
   }
   async function copy(items: SimResult[], label: string) {
     try {
-      await navigator.clipboard.writeText(items.map((r) => `${r.id} | ${r.reason}`).join('\n'));
+      await navigator.clipboard.writeText(items.map((r) => `${r.id} | ${r.gateway ?? 'Simulação'} | ${r.reason}`).join('\n'));
       setCopied(label); window.setTimeout(() => setCopied(''), 2000);
     } catch { setError('Não foi possível copiar. Permita o acesso à área de transferência no navegador.'); }
   }
@@ -94,6 +106,28 @@ function Index() {
           <Stat label="Na fila" value={total ? total - results.length : lines} icon={<ListFilter size={19}/>} detail="Aguardando processamento" tone="accent"/>
         </section>
 
+        <section className="panel gateway-panel" aria-label="Gateways fictícias">
+          <div className="panel-heading"><div className="panel-title"><Layers3 size={18}/><h2>Gateways fictícias</h2></div><span className="small-badge">{activeGateways.length} ATIVAS</span></div>
+          <div className="gateway-content">
+            <p className="gateway-description">Adicione nomes de gateways para dividir o lote entre elas. Cada registro passa por uma única gateway, em rodízio, com resultados sempre fictícios.</p>
+            <form className="gateway-form" onSubmit={(event) => { event.preventDefault(); addGateway(); }}>
+              <div><label htmlFor="gateway-name">Nome da gateway fictícia</label><input id="gateway-name" value={gatewayName} maxLength={32} disabled={started} onChange={(event) => setGatewayName(event.target.value)} placeholder="Ex.: Gateway 02" autoComplete="off" aria-describedby="gateway-hint"/></div>
+              <button className="button secondary" type="submit" disabled={started}>Adicionar gateway</button>
+            </form>
+            <p className="gateway-hint" id="gateway-hint">Somente nomes de teste. Não adicione URLs, chaves ou credenciais. {started ? 'Use “Limpar tudo” para alterar as gateways.' : 'Ative ou desative as gateways antes de iniciar.'}</p>
+            <div className="gateway-list">{gateways.map((gateway) => {
+              const handled = results.filter((result) => result.gateway === gateway.name);
+              const positives = handled.filter((result) => result.approved).length;
+              return <div className="gateway-card" key={gateway.id} role="group" aria-label={gateway.name}>
+                <div className="gateway-card-heading"><strong>{gateway.name}</strong><button className="gateway-remove" aria-label={`Remover ${gateway.name}`} disabled={started} onClick={() => setGateways((prev) => prev.filter((item) => item.id !== gateway.id))}><Trash2 size={14}/></button></div>
+                <label className="gateway-toggle"><input type="checkbox" checked={gateway.enabled} disabled={started} onChange={(event) => setGateways((prev) => prev.map((item) => item.id === gateway.id ? { ...item, enabled: event.target.checked } : item))}/>{gateway.enabled ? 'Ativa na simulação' : 'Desativada'}</label>
+                <div className="gateway-totals"><span>{format(handled.length)} processados</span><span>{format(positives)} aprovadas · {format(handled.length - positives)} reprovadas</span></div>
+              </div>;
+            })}</div>
+            {!gateways.length && <p className="gateway-description">Nenhuma gateway adicionada. Adicione uma para simular.</p>}
+          </div>
+        </section>
+
         <div className="workspace-grid">
           <section className="panel input-panel">
             <div className="panel-heading"><div className="panel-title"><Code2 size={18}/><h2>Entrada de registros</h2></div><span className="small-badge">LOTE</span></div>
@@ -118,7 +152,7 @@ function Index() {
         <section className="bottom-note"><div className="bottom-note-icon"><FlaskConical size={22}/></div><div><strong>Feito para experimentar. Pensado para aprender.</strong><p>Os resultados são fictícios e não representam a validade ou aprovação de qualquer cartão real.</p></div><span>SEM CONEXÃO COM BANCOS <ArrowDown size={13}/></span></section>
         <footer><span>© {new Date().getFullYear()} Pulse <span className="footer-separator">/</span> Um espaço seguro para testar.</span><span><span className="status-dot"/> Processamento local <span className="footer-separator">·</span> v1.0</span></footer>
       </main>
-      <dialog ref={helpRef} className="help-dialog" onCancel={() => setHelp(false)} onClick={(e) => { if (e.target === e.currentTarget) setHelp(false); }}><div className="dialog-heading"><div className="panel-title"><FlaskConical size={20}/><h2>Seu primeiro teste, em segundos.</h2></div><button className="button icon-button" onClick={() => setHelp(false)} aria-label="Fechar guia"><X size={18}/></button></div><p>Um laboratório local e inteiramente fictício. Não há conexões com bancos ou serviços de pagamento.</p><ol><li><b>Prepare sua lista.</b> Use “Gerar 1.000 registros de exemplo” ou cole identificadores de SIM-000000 a SIM-999999, um por linha.</li><li><b>Inicie a simulação.</b> Processe até 10.000 registros por lote. Você pode pausar e continuar quando quiser.</li><li><b>Explore os resultados.</b> As listas de aprovadas e reprovadas são separadas automaticamente e podem ser copiadas.</li></ol><div className="dialog-note"><ShieldCheck size={18}/><span>A classificação é fictícia e determinística: finais de 0 a 2 e de 5 a 7 são aprovados; os demais são reprovados. Recarregar a página apaga esta sessão.</span></div><button className="button primary" onClick={() => setHelp(false)}>Entendi, vamos testar <ArrowRight size={15}/></button></dialog>
+      <dialog ref={helpRef} className="help-dialog" onCancel={() => setHelp(false)} onClick={(e) => { if (e.target === e.currentTarget) setHelp(false); }}><div className="dialog-heading"><div className="panel-title"><FlaskConical size={20}/><h2>Seu primeiro teste, em segundos.</h2></div><button className="button icon-button" onClick={() => setHelp(false)} aria-label="Fechar guia"><X size={18}/></button></div><p>Um laboratório local e inteiramente fictício. Não há conexões com bancos ou serviços de pagamento.</p><ol><li><b>Prepare sua lista.</b> Use “Gerar 1.000 registros de exemplo” ou cole identificadores de SIM-000000 a SIM-999999, um por linha.</li><li><b>Configure suas gateways fictícias.</b> Adicione nomes e ative as gateways que dividirão o lote em rodízio. Nenhum serviço real é conectado.</li><li><b>Inicie a simulação.</b> Processe até 10.000 registros por lote. Você pode pausar e continuar quando quiser.</li><li><b>Explore os resultados.</b> As listas de aprovadas e reprovadas são separadas automaticamente e podem ser copiadas.</li></ol><div className="dialog-note"><ShieldCheck size={18}/><span>A classificação é fictícia e determinística: finais de 0 a 2 e de 5 a 7 são aprovados; os demais são reprovados. Recarregar a página apaga esta sessão.</span></div><button className="button primary" onClick={() => setHelp(false)}>Entendi, vamos testar <ArrowRight size={15}/></button></dialog>
     </div>
   );
 }
@@ -127,5 +161,5 @@ function Stat({ label, value, icon, detail, tone }: { label: string; value: numb
 }
 function ResultPanel({ title, items, positive, copied, onCopy }: { title: string; items: SimResult[]; positive: boolean; copied: boolean; onCopy: () => void }) {
   const Icon = positive ? CheckCheck : X;
-  return <div className={`panel result-panel ${positive ? 'success' : 'danger'}`}><div className="panel-heading"><div className="panel-title"><Icon size={17}/><h2>{title}</h2><span className="result-count">{format(items.length)}</span></div><div className="result-tools"><span>SIMULADO</span><button title={copied ? 'Copiado!' : `Copiar ${title.toLowerCase()}`} aria-label={`Copiar ${title.toLowerCase()}`} disabled={!items.length} onClick={onCopy}>{copied ? <Check size={14}/> : <Clipboard size={14}/>}</button></div></div><div className={`result-body ${items.length ? 'has-results' : ''}`} role="log" aria-label={`Lista de ${title.toLowerCase()}`} tabIndex={0}>{items.length ? <><div className="result-list">{items.slice(-100).map((r, i) => <div className="result-row" key={`${r.id}-${i}`}><span><Icon size={12}/>{r.id}</span><span>{r.reason}</span></div>)}</div>{items.length > 100 && <div className="result-truncated">Exibindo os últimos 100 resultados. Copie para obter os {format(items.length)}.</div>}</> : <div className="empty-results"><div className="empty-icon"><Icon size={21}/></div><strong>Nenhuma {positive ? 'aprovada' : 'reprovada'} por aqui. Ainda.</strong><p>Os resultados {positive ? 'aprovados' : 'reprovados'} aparecerão aqui durante a simulação.</p></div>}</div><div className="result-footer"><span className="status-dot"/>{items.length ? `${format(items.length)} resultados fictícios · apenas nesta sessão` : 'Aguardando resultados da simulação'}</div></div>;
+  return <div className={`panel result-panel ${positive ? 'success' : 'danger'}`}><div className="panel-heading"><div className="panel-title"><Icon size={17}/><h2>{title}</h2><span className="result-count">{format(items.length)}</span></div><div className="result-tools"><span>SIMULADO</span><button title={copied ? 'Copiado!' : `Copiar ${title.toLowerCase()}`} aria-label={`Copiar ${title.toLowerCase()}`} disabled={!items.length} onClick={onCopy}>{copied ? <Check size={14}/> : <Clipboard size={14}/>}</button></div></div><div className={`result-body ${items.length ? 'has-results' : ''}`} role="log" aria-label={`Lista de ${title.toLowerCase()}`} tabIndex={0}>{items.length ? <><div className="result-list">{items.slice(-100).map((r, i) => <div className="result-row" key={`${r.id}-${i}`}><span><Icon size={12}/>{r.id}</span><span className="result-detail"><b>{r.gateway}</b>{r.reason}</span></div>)}</div>{items.length > 100 && <div className="result-truncated">Exibindo os últimos 100 resultados. Copie para obter os {format(items.length)}.</div>}</> : <div className="empty-results"><div className="empty-icon"><Icon size={21}/></div><strong>Nenhuma {positive ? 'aprovada' : 'reprovada'} por aqui. Ainda.</strong><p>Os resultados {positive ? 'aprovados' : 'reprovados'} aparecerão aqui durante a simulação.</p></div>}</div><div className="result-footer"><span className="status-dot"/>{items.length ? `${format(items.length)} resultados fictícios · apenas nesta sessão` : 'Aguardando resultados da simulação'}</div></div>;
 }
