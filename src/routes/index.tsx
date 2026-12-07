@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from '@tanstack/react-router';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Activity, ArrowDown, ArrowRight, Check, CheckCheck, ChevronDown, CircleCheck, CircleHelp, CircleX, Clipboard, Code2, FileText, FlaskConical, Layers3, ListFilter, LockKeyhole, Pause, Play, ShieldCheck, Trash2, WandSparkles, X, Zap } from 'lucide-react';
 import { parseRecords, planRun, simulateBatch, carryResults, type SimResult, type SimGateway, type PanelKey } from '@/lib/simulation';
 import { consumeGeneratedRecords } from '@/lib/generator-store';
@@ -43,14 +43,31 @@ function Index() {
   const [copied, setCopied] = useState('');
   const [ready, setReady] = useState(false);
   const helpRef = useRef<HTMLDialogElement>(null);
-  const runApproved = results.filter((r) => r.approved);
-  const runDeclined = results.filter((r) => !r.approved);
-  const approved = [...kept.approved, ...runApproved];
+  const { runApproved, runDeclined, gatewayTotals } = useMemo(() => {
+    const runApproved: SimResult[] = [];
+    const runDeclined: SimResult[] = [];
+    const gatewayTotals = new Map<string, { processed: number; approved: number }>();
+
+    for (const result of results) {
+      if (result.approved) runApproved.push(result);
+      else runDeclined.push(result);
+
+      if (result.gateway === undefined) continue;
+      const totals = gatewayTotals.get(result.gateway) ?? { processed: 0, approved: 0 };
+      totals.processed += 1;
+      totals.approved += Number(result.approved);
+      gatewayTotals.set(result.gateway, totals);
+    }
+
+    return { runApproved, runDeclined, gatewayTotals };
+  }, [results]);
+  const approved = useMemo(() => [...kept.approved, ...runApproved], [kept.approved, runApproved]);
   const declined = [...kept.declined, ...runDeclined];
   const total = queue.length;
   const totalTests = total * activeGateways.length;
-  const progress = totalTests ? Math.round(results.length / totalTests * 100) : 0;
-  const lines = input.split(/\r?\n/).filter((line) => line.trim()).length;
+  const complete = totalTests > 0 && results.length >= totalTests;
+  const progress = totalTests ? Math.floor(results.length / totalTests * 100) : 0;
+  const lines = useMemo(() => input.split(/\r?\n/).filter((line) => line.trim()).length, [input]);
   const locked = started && results.length < totalTests;
 
   useEffect(() => { setReady(true); }, []);
@@ -137,16 +154,15 @@ function Index() {
             </form>
             <p className="gateway-hint" id="gateway-hint">Somente nomes de teste. Não adicione URLs, chaves ou credenciais. {started ? 'Use “Limpar tudo” para alterar as gateways.' : 'Ative ou desative as gateways antes de iniciar.'}</p>
             <div className="gateway-list">{gateways.map((gateway) => {
-              const handled = results.filter((result) => result.gateway === gateway.name);
-              const positives = handled.filter((result) => result.approved).length;
+              const { processed, approved: positives } = gatewayTotals.get(gateway.name) ?? { processed: 0, approved: 0 };
               const share = gateway.enabled ? total : 0;
-              const shareProgress = share ? Math.min(100, Math.round(handled.length / share * 100)) : 0;
+              const shareProgress = share ? Math.min(100, Math.floor(processed / share * 100)) : 0;
               return <div className="gateway-card" key={gateway.id} role="group" aria-label={gateway.name}>
                 <div className="gateway-card-heading"><strong>{gateway.name}</strong><button className="gateway-remove" aria-label={`Remover ${gateway.name}`} disabled={started} onClick={() => setGateways((prev) => prev.filter((item) => item.id !== gateway.id))}><Trash2 size={14}/></button></div>
                 <label className="gateway-toggle"><input type="checkbox" checked={gateway.enabled} disabled={started} onChange={(event) => setGateways((prev) => prev.map((item) => item.id === gateway.id ? { ...item, enabled: event.target.checked } : item))}/>{gateway.enabled ? 'Ativa na simulação' : 'Desativada'}</label>
-                <div className="gateway-totals"><span>{format(handled.length)} processados</span><span>{format(positives)} aprovadas · {format(handled.length - positives)} reprovadas</span></div>
+                <div className="gateway-totals"><span>{format(processed)} processados</span><span>{format(positives)} aprovadas · {format(processed - positives)} reprovadas</span></div>
                 <div className="gateway-bar" aria-hidden="true"><div style={{ width: `${shareProgress}%` }}/></div>
-                <span className="gateway-share">{share ? `Testado em ${format(handled.length)} de ${format(share)} registros` : 'Desativada nesta simulação'}</span>
+                <span className="gateway-share">{share ? `Testado em ${format(processed)} de ${format(share)} registros` : 'Desativada nesta simulação'}</span>
               </div>;
             })}</div>
             {!gateways.length && <p className="gateway-description">Nenhuma gateway adicionada. Adicione uma para simular.</p>}
@@ -161,7 +177,7 @@ function Index() {
               <div className="editor-footer"><span><span className="status-dot"/>{format(lines)} registros</span><span>Até 10.000 por lote</span></div>
               <div className="format-note" id="format-hint"><Code2 size={14}/><span>Formato aceito: <code>SIM-000001</code></span><button title="Entenda o formato" aria-label="Entenda o formato" onClick={() => setHelp(true)}><CircleHelp size={14}/></button></div>
               <Link className="generate-button" to="/gerador" aria-disabled={locked} onClick={(event) => { if (locked) event.preventDefault(); }}><WandSparkles size={16}/> Abrir gerador de registros fictícios <ArrowRight size={15}/></Link>
-              <div className="config-row"><span><Zap size={15}/> Velocidade de simulação</span><div className="select-wrap"><select aria-label="Velocidade de simulação" value={speed} onChange={(e) => setSpeed(Number(e.target.value))}><option value={10}>Moderada</option><option value={50}>Rápida</option><option value={200}>Instantânea</option></select><ChevronDown size={12}/></div></div>
+              <div className="config-row"><span><Zap size={15}/> Velocidade de simulação</span><div className="select-wrap"><select aria-label="Velocidade de simulação" value={speed} onChange={(e) => setSpeed(Number(e.target.value))}><option value={10}>Moderada</option><option value={50}>Rápida</option><option value={200}>Muito rápida</option></select><ChevronDown size={12}/></div></div>
               {error && <p className="error-message" role="alert">{error}</p>}
               <div className="input-actions"><button className="button primary" disabled={!ready} onClick={running ? () => setRunning(false) : start}>{running ? <Pause size={15} fill="currentColor"/> : <Play size={15} fill="currentColor"/>}{running ? 'Pausar simulação' : locked ? 'Continuar simulação' : 'Iniciar simulação'}</button><button className="button icon-button" title="Limpar tudo" aria-label="Limpar tudo" onClick={() => { reset(); setInput(''); }}><Trash2 size={17}/></button></div>
               <p className="local-note"><LockKeyhole size={11}/> Seus dados ficam apenas nesta sessão do navegador.</p>
@@ -169,7 +185,7 @@ function Index() {
           </section>
 
           <section className="results-workspace" aria-label="Resultados">
-            <div className="panel execution-panel"><div className="execution-title"><span className={running ? 'live-indicator running' : 'live-indicator'}><span/></span><strong>{running ? 'Simulação em andamento' : started && progress === 100 ? 'Simulação concluída' : locked ? 'Simulação pausada' : 'Pronto para começar'}</strong><span className="execution-state">{running ? 'EM EXECUÇÃO' : started && progress === 100 ? 'CONCLUÍDO' : locked ? 'PAUSADO' : 'EM ESPERA'}</span></div><div className="progress-label"><span>{format(results.length)} de {format(totalTests)} testes</span><strong>{progress}%</strong></div><div className="progress-track" role="progressbar" aria-label="Progresso da simulação" aria-valuenow={progress} aria-valuemin={0} aria-valuemax={100}><div style={{ width: `${progress}%` }}/></div><div className="execution-bottom"><span><Activity size={12}/> {running ? `${format(speed * 10 * activeGateways.length)} testes/s` : 'Aguardando sua próxima ação'}</span><span>Tempo decorrido <b>{elapsed.toFixed(1)}s</b></span></div></div>
+            <div className="panel execution-panel"><div className="execution-title"><span className={running ? 'live-indicator running' : 'live-indicator'}><span/></span><strong>{running ? 'Simulação em andamento' : complete ? 'Simulação concluída' : locked ? 'Simulação pausada' : 'Pronto para começar'}</strong><span className="execution-state">{running ? 'EM EXECUÇÃO' : complete ? 'CONCLUÍDO' : locked ? 'PAUSADO' : 'EM ESPERA'}</span></div><div className="progress-label"><span>{format(results.length)} de {format(totalTests)} testes</span><strong>{progress}%</strong></div><div className="progress-track" role="progressbar" aria-label="Progresso da simulação" aria-valuenow={progress} aria-valuemin={0} aria-valuemax={100}><div style={{ width: `${progress}%` }}/></div><div className="execution-bottom"><span><Activity size={12}/> {running ? `${format(speed * 10 * activeGateways.length)} testes/s` : 'Aguardando sua próxima ação'}</span><span>Tempo decorrido <b>{elapsed.toFixed(1)}s</b></span></div></div>
             <ResultPanel title="Aprovadas" items={approved} positive open={open.approved} onToggle={() => togglePanel('approved')} keptCount={kept.approved.length} copied={copied === 'approved'} onCopy={() => copy(approved, 'approved')}/>
             <ResultPanel title="Reprovadas" items={declined} positive={false} open={open.declined} onToggle={() => togglePanel('declined')} keptCount={kept.declined.length} copied={copied === 'declined'} onCopy={() => copy(declined, 'declined')}/>
           </section>
