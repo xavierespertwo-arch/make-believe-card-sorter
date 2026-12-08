@@ -1,0 +1,46 @@
+name: hunt
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+concurrency:
+  group: hunt
+  cancel-in-progress: false
+jobs:
+  hunt:
+    runs-on: ubuntu-latest
+    timeout-minutes: 9
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "22" }
+      - run: node worker/hunt.mjs
+        env:
+          STRIPE_KEY: ${{ secrets.STRIPE_KEY }}
+          PAYPAL_CLIENT_ID: ${{ secrets.PAYPAL_CLIENT_ID }}
+          PAYPAL_SECRET: ${{ secrets.PAYPAL_SECRET }}
+          PAYPAL_BASE: ${{ secrets.PAYPAL_BASE }}
+          GATEWAYS: ${{ vars.GATEWAYS || 'stripe' }}
+          MAX_OPS_PER_RUN: "150"
+      - run: tail -n 4000 data/attempts.jsonl > t && mv t data/attempts.jsonl || true
+      - run: |
+          git config user.name hunt-bot
+          git config user.email bot@users.noreply.github.com
+          git add data docs
+          git diff --cached --quiet || git commit -m "hunt $(date -u +%FT%TZ)"
+          git pull --rebase --autostash
+          git push
+  pages:
+    needs: hunt
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: main }
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with: { path: docs }
+      - uses: actions/deploy-pages@v4
