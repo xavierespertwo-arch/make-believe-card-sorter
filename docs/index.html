@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>hunt</title>
+<style>
+body{margin:0;padding:16px;background:#0b0d10;color:#dfe3ea;font:13px/1.5 ui-monospace,monospace}
+h1{font-size:13px;letter-spacing:1px;margin:0 0 10px}h1 b{color:#4da3ff}
+.bar{height:6px;background:#1b2028;border-radius:3px;overflow:hidden;margin:8px 0 14px}
+.bar i{display:block;height:100%;background:#4da3ff}
+table{width:100%;border-collapse:collapse;font-size:12px}
+th{text-align:left;color:#7b8494;font-size:10px;text-transform:uppercase;padding:5px;border-bottom:1px solid #232832}
+td{padding:5px;border-bottom:1px solid #191d24}
+.ok{color:#2ecc71}.bad{color:#ff4d5e}
+pre{background:#14171d;border:1px solid #232832;border-radius:6px;padding:10px;overflow:auto;font-size:11px}
+</style></head><body>
+<h1>hunt<b>·</b>job</h1>
+<div id="meta" class="bad">sem job</div>
+<div class="bar"><i id="prog" style="width:0"></i></div>
+<table><thead><tr><th>bin</th><th>feitos</th><th>cota</th><th>aprov</th><th>taxa</th><th>reconh</th></tr></thead><tbody id="rows"></tbody></table>
+<h1 style="margin-top:16px">matriz</h1><pre id="mx">—</pre>
+<script>
+fetch('data.json?' + Date.now()).then(r => r.json()).then(d => {
+  document.getElementById('meta').className = '';
+  document.getElementById('meta').textContent = `${d.done}/${d.total} cartoes · job ${d.job} · iniciado ${d.startedAt}`;
+  document.getElementById('prog').style.width = (d.done / d.total * 100).toFixed(1) + '%';
+  document.getElementById('rows').innerHTML = (d.rows || []).map(x =>
+    `<tr><td>${x.bin}</td><td>${x.done}</td><td>${x.quota}</td><td class="${x.approved ? 'ok' : ''}">${x.approved}</td><td class="${x.rate > 0 ? 'ok' : 'bad'}">${(x.rate * 100).toFixed(1)}%</td><td>${x.recognized}</td></tr>`).join('');
+}).catch(() => {});
+fetch('matrix.json?' + Date.now()).then(r => r.json()).then(m => {
+  document.getElementById('mx').textContent = m.length ? m.map(x => `# ${x.bin} taxa ${(x.rate * 100).toFixed(1)}%\n` + x.cards.map(c => `${c.number}|${String(c.expMonth).padStart(2,'0')}|${String(c.expYear).padStart(2,'0')}|${c.cvc}`).join('\n')).join('\n\n') : '—';
+}).catch(() => {});
+</script></body></html>

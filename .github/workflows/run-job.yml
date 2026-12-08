@@ -1,0 +1,45 @@
+name: run-job
+on:
+  workflow_dispatch:
+    inputs:
+      bins:
+        description: "BINs, uma por linha. Bandeira opcional: 401110|visa"
+        required: true
+      count:
+        description: "Quantos cartoes no total"
+        default: "1000"
+        required: true
+permissions:
+  contents: write
+concurrency:
+  group: run-job
+  cancel-in-progress: false
+jobs:
+  create:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "22" }
+      - env:
+          BINS: ${{ inputs.bins }}
+          COUNT: ${{ inputs.count }}
+        run: |
+          node -e '
+            const raw = process.env.BINS.split("\n").map(s => s.trim().toLowerCase()).filter(Boolean);
+            const rules = { visa: /^4/, mastercard: /^(5[1-5]|2(22[1-9]|2[3-9]|[3-6]\d|7[01]|720))/, amex: /^3[47]/, discover: /^(6011|65)/, jcb: /^35/, diners: /^3(0[0-5]|[68])/ };
+            const brand = n => Object.keys(rules).find(b => rules[b].test(n.padEnd(16, "0")));
+            const bins = raw.map(l => { const [bin, b] = l.split("|"); return { bin, brand: b || brand(bin) }; }).filter(x => /^\d{6,8}$/.test(x.bin) && x.brand);
+            if (!bins.length) { console.error("nenhuma BIN valida"); process.exit(1); }
+            if (bins.length > 20) { console.error("maximo 20 BINs"); process.exit(1); }
+            const count = Math.min(5000, Math.max(bins.length, Number(process.env.COUNT) || 1000));
+            require("fs").mkdirSync("data", { recursive: true });
+            require("fs").writeFileSync("data/job.json", JSON.stringify({ id: Date.now(), bins, count, at: new Date().toISOString() }));
+            console.log(bins.length + " bins, " + count + " cartoes");
+          '
+      - run: |
+          git config user.name job-bot
+          git config user.email bot@users.noreply.github.com
+          git add data/job.json
+          git diff --cached --quiet || git commit -m "job: $(date -u +%FT%TZ)"
+          git push
