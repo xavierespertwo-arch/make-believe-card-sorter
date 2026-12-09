@@ -1,0 +1,41 @@
+<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>hunt</title>
+<style>body{margin:0;padding:16px;background:#0b0d10;color:#dfe3ea;font:13px/1.5 ui-monospace,monospace}section{background:#14171d;border:1px solid #232832;border-radius:8px;padding:12px;margin-bottom:12px}input,textarea{width:100%;background:#0f1218;color:#dfe3ea;border:1px solid #232832;border-radius:6px;padding:7px;font:inherit;margin:3px 0}button{background:#4da3ff;color:#04101f;border:0;border-radius:6px;padding:8px 14px;font:inherit;font-weight:700;cursor:pointer}button.g{background:#232832;color:#dfe3ea}h1{font-size:13px;letter-spacing:1px}pre{background:#0f1218;padding:8px;overflow:auto;font-size:11px;white-space:pre-wrap}</style>
+<h1>hunt·lab</h1>
+<section><b>Chaves</b>
+<textarea id="st" rows="3" placeholder="uma sk_live_ por linha (stripe)"></textarea>
+<input id="pp" placeholder="paypal client_id:secret">
+<input id="sq" placeholder="square token">
+<button class="g" onclick="saveKeys()">Salvar chaves</button></section>
+<section><b>Job</b>
+<textarea id="bins" rows="3" placeholder="401110|visa"></textarea>
+<input id="count" type="number" value="100">
+<label><input type="checkbox" id="gStripe" checked> stripe</label>
+<label><input type="checkbox" id="gPaypal"> paypal</label>
+<label><input type="checkbox" id="gSquare"> square</label>
+<button onclick="start()">Iniciar</button><button class="g" onclick="stop()">Parar</button></section>
+<section><b>Status</b><div id="meta">—</div><pre id="mx">—</pre></section>
+<script>
+const gws = () => ['stripe','paypal','square'].filter(x => document.getElementById('g' + x[0].toUpperCase() + x.slice(1)).checked);
+async function saveKeys(){
+  await fetch('/api/keys',{method:'POST',body:JSON.stringify({
+    stripe: document.getElementById('st').value.split('\n').map(s=>s.trim()).filter(Boolean),
+    paypal: document.getElementById('pp').value,
+    square: document.getElementById('sq').value})});
+  alert('salvo');
+}
+async function start(){
+  const bins = document.getElementById('bins').value.split('\n').map(s=>s.trim()).filter(Boolean)
+    .map(l => { const p = l.split('|'); return { bin: p[0], brand: (p[1]||'').toLowerCase() }; })
+    .filter(x => /^\d{6,8}$/.test(x.bin));
+  const r = await fetch('/api/job',{method:'POST',body:JSON.stringify({bins,count:+document.getElementById('count').value,gateways:gws()})});
+  if (!r.ok) alert(await r.text());
+}
+async function stop(){ await fetch('/api/stop',{method:'POST'}); }
+setInterval(async () => {
+  const d = await (await fetch('/api/status')).json();
+  document.getElementById('meta').textContent = d.done + '/' + d.total + ' · ' + (d.running ? 'RODANDO' : 'parado') + ' · chaves ' + d.keys.stripe + '/' + d.keys.paypal + '/' + d.keys.square + ' vivas';
+  document.getElementById('mx').textContent = (d.matrix||[]).length
+    ? d.matrix.map(x => '# ' + x.bin + ' ' + (x.rate*100).toFixed(1) + '%\n' + x.cards.map(c => c.number + '|' + c.expMonth + '|' + c.expYear + '|' + c.cvc).join('\n')).join('\n\n')
+    : '—';
+}, 3000);
+</script>
